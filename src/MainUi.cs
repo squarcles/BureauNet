@@ -25,7 +25,7 @@ namespace BureauNet
         public IconVm(DeskIcon icon, MainUi u) { i = icon; ui = u; }
         public ImageSource Image { get { return i.Image; } }
         public string Name { get { return i.Name; } }
-        public string Detail { get { return i.IsSystem ? "Élément de Windows" : i.IsFolder ? "Dossier" : i.Target.Length > 0 ? i.Target : Cleaner.SizeText(i.Size); } }
+        public string Detail { get { return i.IsSystem ? L.T("Élément de Windows") : i.IsFolder ? L.T("Dossier") : i.Target.Length > 0 ? i.Target : Cleaner.SizeText(i.Size); } }
         public Category[] Cats { get { return Categories.All; } }
         public Category Cat
         {
@@ -55,7 +55,7 @@ namespace BureauNet
         public MainUi(Config c)
         {
             C = c; E = new Engine(c);
-            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.xaml")) W = (Window)XamlReader.Load(s);
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.xaml")) using (var r = new StreamReader(s)) W = (Window)XamlReader.Parse(L.Xaml(r.ReadToEnd()));
             W.Height = Math.Min(W.Height, SystemParameters.WorkArea.Height - 20); W.Width = Math.Min(W.Width, SystemParameters.WorkArea.Width - 20);
             Theme.Apply(W, C.Theme);
             W.SourceInitialized += delegate { Theme.Apply(W, C.Theme); };
@@ -79,14 +79,14 @@ namespace BureauNet
         {
             tray = new Forms.NotifyIcon { Text = "Bureau Net", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
             var m = new Forms.ContextMenuStrip();
-            m.Items.Add("Ouvrir Bureau Net", null, delegate { ShowWindow(); });
+            m.Items.Add(L.T("Ouvrir Bureau Net"), null, delegate { ShowWindow(); });
             m.Items.Add(new Forms.ToolStripSeparator());
-            m.Items.Add("Ranger maintenant", null, delegate { Run(() => Tidy(C.LastMode)); });
-            m.Items.Add("Annuler la dernière action", null, delegate { Run(Undo); });
-            m.Items.Add("Masquer ou afficher les icônes", null, delegate { Try(ToggleIcons); });
-            m.Items.Add("Masquer ou afficher les noms", null, delegate { Try(ToggleNames); });
+            m.Items.Add(L.T("Ranger maintenant"), null, delegate { Run(() => Tidy(C.LastMode)); });
+            m.Items.Add(L.T("Annuler la dernière action"), null, delegate { Run(Undo); });
+            m.Items.Add(L.T("Masquer ou afficher les icônes"), null, delegate { Try(ToggleIcons); });
+            m.Items.Add(L.T("Masquer ou afficher les noms"), null, delegate { Try(ToggleNames); });
             m.Items.Add(new Forms.ToolStripSeparator());
-            m.Items.Add("Quitter", null, delegate { Quit(); });
+            m.Items.Add(L.T("Quitter"), null, delegate { Quit(); });
             tray.ContextMenuStrip = m;
             tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
 
@@ -150,7 +150,7 @@ namespace BureauNet
             if (quitting || tray == null) return;
             if (!C.TrayOnClose) { Quit(); return; }
             e.Cancel = true; W.Hide();
-            if (!C.TrayHintShown) { C.TrayHintShown = true; Save(); tray.ShowBalloonTip(5000, "Bureau Net reste ouvert", "L'application est à côté de l'horloge. Clic droit sur l'icône pour quitter.", Forms.ToolTipIcon.Info); }
+            if (!C.TrayHintShown) { C.TrayHintShown = true; Save(); tray.ShowBalloonTip(5000, L.T("Bureau Net reste ouvert"), L.T("L'application est à côté de l'horloge. Clic droit sur l'icône pour quitter."), Forms.ToolTipIcon.Info); }
         }
 
         public void Quit()
@@ -195,18 +195,18 @@ namespace BureauNet
             if (!C.Hotkeys) return;
             bool ok = true; uint[] keys = { 0x52, 0x48, 0x5A, 0x4E };
             for (int i = 0; i < 4; i++) ok &= Native.RegisterHotKey(hwnd, i + 1, 0x4003, keys[i]); // CTRL+ALT, sans répétition
-            if (!ok && tell) Toast("Un des raccourcis est déjà utilisé par un autre programme.", null, null);
+            if (!ok && tell) Toast(L.T("Un des raccourcis est déjà utilisé par un autre programme."), null, null);
         }
 
         // ----- Erreurs, messages, dialogues -----
 
-        void Save() { try { C.Save(); } catch (Exception e) { Toast("Réglages non enregistrés : " + e.Message, null, null); } }
+        void Save() { try { C.Save(); } catch (Exception e) { Toast(L.T("Réglages non enregistrés : ") + e.Message, null, null); } }
         void Try(Action a) { try { a(); } catch (Exception e) { Fail(e); } }
         async void Run(Func<Task> a) { try { await a(); } catch (Exception e) { Fail(e); } }
         void Fail(Exception e)
         {
             try { Directory.CreateDirectory(Config.Dir); File.AppendAllText(System.IO.Path.Combine(Config.Dir, "erreurs.log"), DateTime.Now.ToString("s") + " " + e + Environment.NewLine); } catch (Exception) { }
-            Toast(e is System.Runtime.InteropServices.COMException ? "Le bureau Windows n'a pas répondu. Réessayez dans quelques secondes." : e.Message, null, null);
+            Toast(e is System.Runtime.InteropServices.COMException ? L.T("Le bureau Windows n'a pas répondu. Réessayez dans quelques secondes.") : e.Message, null, null);
         }
 
         void Toast(string text, string action, Action click)
@@ -282,7 +282,7 @@ namespace BureauNet
             Combo("TidySort", () => C.SortBy, v => C.SortBy = v); Check("TidyDesc", () => C.Descending, v => C.Descending = v);
             Combo("TidySide", () => C.Side, v => C.Side = v); Combo("TidySize", () => C.TidyIconSize.ToString(), v => C.TidyIconSize = int.Parse(v));
             Combo("TidyScreen", () => C.Screen, SetScreen); Combo("ShapeScreen", () => C.Screen, SetScreen);
-            Slide("TidySpace", "TidySpaceText", () => C.Spacing, v => C.Spacing = v, v => v.ToString("0 %"));
+            Slide("TidySpace", "TidySpaceText", () => C.Spacing, v => C.Spacing = v, v => v.ToString(L.T("0 %")));
             loaders.Add(BuildOrder);
 
             var sl = F<ListBox>("ShapeList");
@@ -290,9 +290,9 @@ namespace BureauNet
             sl.SelectionChanged += delegate { var i = sl.SelectedItem as ListBoxItem; if (!loading && i != null) { C.Shape = (string)i.Tag; ShapeRows(); Changed(); } };
             var tx = F<TextBox>("ShapeText"); loaders.Add(() => tx.Text = C.ShapeText);
             tx.TextChanged += delegate { if (!loading) { C.ShapeText = tx.Text; Changed(); } };
-            Slide("ShapeSize", "ShapeSizeText", () => C.ShapeSize, v => C.ShapeSize = v, v => v.ToString("0 %"));
+            Slide("ShapeSize", "ShapeSizeText", () => C.ShapeSize, v => C.ShapeSize = v, v => v.ToString(L.T("0 %")));
             Slide("ShapeRot", "ShapeRotText", () => C.ShapeRotation, v => C.ShapeRotation = v, v => v.ToString("0") + "°");
-            Slide("ShapeMax", "ShapeMaxText", () => C.ShapeMax == 0 ? F<Slider>("ShapeMax").Maximum : C.ShapeMax, v => C.ShapeMax = v >= F<Slider>("ShapeMax").Maximum ? 0 : (int)v, v => v >= F<Slider>("ShapeMax").Maximum ? "Toutes" : v.ToString("0"));
+            Slide("ShapeMax", "ShapeMaxText", () => C.ShapeMax == 0 ? F<Slider>("ShapeMax").Maximum : C.ShapeMax, v => C.ShapeMax = v >= F<Slider>("ShapeMax").Maximum ? 0 : (int)v, v => v >= F<Slider>("ShapeMax").Maximum ? L.T("Toutes") : v.ToString("0"));
             Check("ShapeHide", () => C.ShapeHideNames, v => C.ShapeHideNames = v);
             Combo("ShapeSort", () => C.ShapeSort, v => C.ShapeSort = v); Combo("ShapeIcon", () => C.ShapeIconSize.ToString(), v => C.ShapeIconSize = int.Parse(v));
             F<Button>("ShapeClear").Click += delegate { C.Drawing.Clear(); ShapeRows(); Changed(); };
@@ -314,6 +314,7 @@ namespace BureauNet
             Check("AutoRun", () => Startup.Enabled, v => { Startup.Enabled = v; if (!v && C.AutoStart) { C.AutoStart = false; LoadValues(); } });
             Check("AutoTray", () => C.TrayOnClose, v => C.TrayOnClose = v); Check("AutoKeys", () => C.Hotkeys, v => { C.Hotkeys = v; ApplyHotkeys(true); });
 
+            Combo("SetLang", () => C.Language, v => { C.Language = v; Save(); Updater.Relaunch(AppPath, false); Quit(); });
             Combo("SetTheme", () => C.Theme, v => { C.Theme = v; Theme.Apply(W, v); }); Check("SetAnim", () => C.Animate, v => C.Animate = v);
             F<Button>("SetFolder").Click += delegate { Try(() => { Save(); System.Diagnostics.Process.Start("explorer.exe", "\"" + Config.Dir + "\""); }); };
             F<Button>("SetReset").Click += delegate { Run(Reset); }; F<Button>("SetQuit").Click += delegate { Quit(); };
@@ -323,11 +324,11 @@ namespace BureauNet
 
         async Task Reset()
         {
-            if (!await Ask("Réinitialiser les réglages ?", "Le tri, les motifs, les groupes modifiés et les icônes verrouillées reviennent à leur état d'origine. Vos dispositions et l'historique sont conservés.", "Réinitialiser", null)) return;
+            if (!await Ask(L.T("Réinitialiser les réglages ?"), L.T("Le tri, les motifs, les groupes modifiés et les icônes verrouillées reviennent à leur état d'origine. Vos dispositions et l'historique sont conservés."), L.T("Réinitialiser"), null)) return;
             var d = new Config();
-            foreach (var p in typeof(Config).GetProperties().Where(p => p.CanWrite && !new[] { "Saved", "History", "Zones", "LastMoves", "TrayHintShown", "NamesHiddenNow", "HideNames", "BlankNames", "BlankAll", "BlankFiles", "SystemNames" }.Contains(p.Name))) p.SetValue(C, p.GetValue(d, null), null);
+            foreach (var p in typeof(Config).GetProperties().Where(p => p.CanWrite && !new[] { "Saved", "History", "Zones", "LastMoves", "TrayHintShown", "Language", "NamesHiddenNow", "HideNames", "BlankNames", "BlankAll", "BlankFiles", "SystemNames" }.Contains(p.Name))) p.SetValue(C, p.GetValue(d, null), null);
             C.CategoryOrder = Categories.All.Select(c => c.Id).ToList();
-            E.RefreshCategories(); Theme.Apply(W, C.Theme); ApplyHotkeys(false); Save(); LoadValues(); RefreshAll(); Toast("Réglages réinitialisés.", null, null);
+            E.RefreshCategories(); Theme.Apply(W, C.Theme); ApplyHotkeys(false); Save(); LoadValues(); RefreshAll(); Toast(L.T("Réglages réinitialisés."), null, null);
         }
 
         // Nom lisible par les lecteurs d'écran : celui de la ligne de réglage
@@ -360,7 +361,7 @@ namespace BureauNet
         void RefreshPage()
         {
             if (page == "Home") FillHome(); else if (page == "Icons") FillIconPage(); else if (page == "Clean") FillClean(); else if (page == "Saved") FillSaved();
-            else if (page == "Auto") F<TextBlock>("AutoInfo").Text = "Les rangements automatiques utilisent votre dernier choix : " + ModeText() + ".";
+            else if (page == "Auto") F<TextBlock>("AutoInfo").Text = L.T("Les rangements automatiques utilisent votre dernier choix : ") + ModeText() + ".";
             var max = F<Slider>("ShapeMax"); int n = Math.Max(4, E.Icons.Count(i => !i.Locked));
             if (max.Maximum != n) { loading = true; max.Maximum = n; loading = false; LoadValues(); }
             RefreshPreviews();
@@ -368,8 +369,8 @@ namespace BureauNet
 
         string ModeText()
         {
-            if (C.LastMode == "shape") return "motif « " + Shapes.Get(C.Shape).Name + " »";
-            return C.Presentation == "simple" ? "icônes à la suite" : C.Presentation == "zones" ? "groupes dans des cadres" : "icônes par groupes";
+            if (C.LastMode == "shape") return L.T("motif « ") + Shapes.Get(C.Shape).Name + L.T(" »");
+            return C.Presentation == "simple" ? L.T("icônes à la suite") : C.Presentation == "zones" ? L.T("groupes dans des cadres") : L.T("icônes par groupes");
         }
 
         void RefreshPreviews()
@@ -402,7 +403,7 @@ namespace BureauNet
             {
                 var c = F<ComboBox>(n); c.Items.Clear();
                 foreach (var s in all.OrderByDescending(x => x.Primary))
-                    c.Items.Add(new ComboBoxItem { Tag = s.Primary ? "" : s.DeviceName, Content = (s.Primary ? "Écran principal" : "Écran " + s.DeviceName.Replace(@"\\.\DISPLAY", "")) + " (" + s.Bounds.Width + " × " + s.Bounds.Height + ")" });
+                    c.Items.Add(new ComboBoxItem { Tag = s.Primary ? "" : s.DeviceName, Content = (s.Primary ? L.T("Écran principal") : L.T("Écran ") + s.DeviceName.Replace(@"\\.\DISPLAY", "")) + " (" + s.Bounds.Width + " × " + s.Bounds.Height + ")" });
                 F<SettingRow>(n + "Row").Visibility = all.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
             }
             loading = false; LoadValues();
@@ -416,11 +417,11 @@ namespace BureauNet
         void FillHome()
         {
             int n = E.Icons.Count;
-            F<TextBlock>("HomeCount").Text = n + (n > 1 ? " icônes sur le bureau" : " icône sur le bureau");
-            F<TextBlock>("HomeMode").Text = "Rangement choisi : " + ModeText() + ".";
+            F<TextBlock>("HomeCount").Text = n + (n > 1 ? L.T(" icônes sur le bureau") : L.T(" icône sur le bureau"));
+            F<TextBlock>("HomeMode").Text = L.T("Rangement choisi : ") + ModeText() + ".";
             F<Button>("HomeUndo").IsEnabled = C.History.Count > 0;
-            F<Button>("HomeHide").Content = E.IconsVisible ? "Masquer les icônes" : "Afficher les icônes";
-            F<Button>("HomeNames").Content = C.NamesHiddenNow == true ? "Afficher les noms" : "Masquer les noms";
+            F<Button>("HomeHide").Content = E.IconsVisible ? L.T("Masquer les icônes") : L.T("Afficher les icônes");
+            F<Button>("HomeNames").Content = C.NamesHiddenNow == true ? L.T("Afficher les noms") : L.T("Masquer les noms");
             var p = F<WrapPanel>("HomeCats"); p.Children.Clear();
             foreach (var id in C.CategoryOrder)
             {
@@ -435,14 +436,14 @@ namespace BureauNet
             }
             var tips = F<StackPanel>("HomeTips"); tips.Children.Clear();
             int br = Cleaner.Broken(E.Icons).Count, du = Cleaner.Duplicates(E.Icons).Count, fi = Cleaner.Plan(E.Icons, C.FileTarget, Engine.UserDesktop).Count;
-            if (br > 0) Tip(tips, "\uE7BA", br == 1 ? "1 raccourci ne fonctionne plus" : br + " raccourcis ne fonctionnent plus", "Le programme a été désinstallé ou déplacé");
-            if (du > 0) Tip(tips, "\uE8C8", du == 1 ? "1 raccourci en double" : du + " raccourcis en double", "Deux icônes ouvrent la même chose");
-            if (fi > 0) Tip(tips, "\uE8B7", fi == 1 ? "1 fichier posé sur le bureau" : fi + " fichiers posés sur le bureau", "Ils peuvent être rangés dans des dossiers");
-            if (tips.Children.Count == 0) tips.Children.Add(new SettingRow { Glyph = "\uE73E", Title = "Rien à signaler", Description = "Aucun raccourci cassé, aucun doublon" });
+            if (br > 0) Tip(tips, "\uE7BA", br == 1 ? L.T("1 raccourci ne fonctionne plus") : br + L.T(" raccourcis ne fonctionnent plus"), L.T("Le programme a été désinstallé ou déplacé"));
+            if (du > 0) Tip(tips, "\uE8C8", du == 1 ? L.T("1 raccourci en double") : du + L.T(" raccourcis en double"), L.T("Deux icônes ouvrent la même chose"));
+            if (fi > 0) Tip(tips, "\uE8B7", fi == 1 ? L.T("1 fichier posé sur le bureau") : fi + L.T(" fichiers posés sur le bureau"), L.T("Ils peuvent être rangés dans des dossiers"));
+            if (tips.Children.Count == 0) tips.Children.Add(new SettingRow { Glyph = "\uE73E", Title = L.T("Rien à signaler"), Description = L.T("Aucun raccourci cassé, aucun doublon") });
         }
         void Tip(Panel p, string g, string t, string d)
         {
-            var b = new Button { Content = "Voir" }; AutomationProperties.SetName(b, "Voir : " + t); b.Click += delegate { Go("Clean"); }; p.Children.Add(new SettingRow { Glyph = g, Title = t, Description = d, Content = b });
+            var b = new Button { Content = L.T("Voir") }; AutomationProperties.SetName(b, L.T("Voir : ") + t); b.Click += delegate { Go("Clean"); }; p.Children.Add(new SettingRow { Glyph = g, Title = t, Description = d, Content = b });
         }
 
         void BuildOrder()
@@ -455,7 +456,7 @@ namespace BureauNet
                 foreach (int d in new[] { 1, -1 })
                 {
                     int dd = d; var b = new Button { Style = S("IconBtn"), Content = d < 0 ? "\uE70E" : "\uE70D", FontSize = 12, IsEnabled = i + d >= 0 && i + d < C.CategoryOrder.Count };
-                    AutomationProperties.SetName(b, (d < 0 ? "Monter " : "Descendre ") + cat.Name); DockPanel.SetDock(b, Dock.Right);
+                    AutomationProperties.SetName(b, (d < 0 ? L.T("Monter ") : L.T("Descendre ")) + cat.Name); DockPanel.SetDock(b, Dock.Right);
                     b.Click += delegate { var id = C.CategoryOrder[i]; C.CategoryOrder.RemoveAt(i); C.CategoryOrder.Insert(i + dd, id); BuildOrder(); Changed(); };
                     g.Children.Add(b);
                 }
@@ -489,7 +490,7 @@ namespace BureauNet
         void FillIconPage()
         {
             var f = F<ComboBox>("IconFilter"); var cur = f.SelectedItem as ComboBoxItem; string tag = cur == null ? "" : (string)cur.Tag;
-            loading = true; f.Items.Clear(); f.Items.Add(new ComboBoxItem { Tag = "", Content = "Tous les groupes" });
+            loading = true; f.Items.Clear(); f.Items.Add(new ComboBoxItem { Tag = "", Content = L.T("Tous les groupes") });
             foreach (var c in Categories.All) { int n = E.Icons.Count(i => i.Category == c.Id); if (n > 0) f.Items.Add(new ComboBoxItem { Tag = c.Id, Content = c.Name + " (" + n + ")" }); }
             f.SelectedItem = f.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? f.Items[0]; loading = false;
             FillIcons();
@@ -512,34 +513,34 @@ namespace BureauNet
         void FillClean()
         {
             var body = F<StackPanel>("CleanBody"); body.Children.Clear();
-            CleanSection(body, "Raccourcis qui ne fonctionnent plus", "Le programme ou le fichier visé n'existe plus.", Cleaner.Broken(E.Icons));
-            CleanSection(body, "Raccourcis en double", "Plusieurs icônes ouvrent exactement la même chose. Une seule est gardée.", Cleaner.Duplicates(E.Icons));
+            CleanSection(body, L.T("Raccourcis qui ne fonctionnent plus"), L.T("Le programme ou le fichier visé n'existe plus."), Cleaner.Broken(E.Icons));
+            CleanSection(body, L.T("Raccourcis en double"), L.T("Plusieurs icônes ouvrent exactement la même chose. Une seule est gardée."), Cleaner.Duplicates(E.Icons));
 
-            body.Children.Add(new TextBlock { Style = S("H2"), Text = "Fichiers posés sur le bureau" });
-            var combo = new ComboBox { Width = 290 }; combo.Items.Add(new ComboBoxItem { Tag = "folders", Content = "Dossier « Mes fichiers » sur le bureau" }); combo.Items.Add(new ComboBoxItem { Tag = "libraries", Content = "Documents, Images, Vidéos, Musique" });
+            body.Children.Add(new TextBlock { Style = S("H2"), Text = L.T("Fichiers posés sur le bureau") });
+            var combo = new ComboBox { Width = 290 }; combo.Items.Add(new ComboBoxItem { Tag = "folders", Content = L.T("Dossier « Mes fichiers » sur le bureau") }); combo.Items.Add(new ComboBoxItem { Tag = "libraries", Content = L.T("Documents, Images, Vidéos, Musique") });
             combo.SelectedIndex = C.FileTarget == "libraries" ? 1 : 0;
             combo.SelectionChanged += delegate { C.FileTarget = (string)((ComboBoxItem)combo.SelectedItem).Tag; Save(); FillClean(); };
-            body.Children.Add(new SettingRow { Glyph = "\uE8DE", Title = "Ranger les fichiers dans", Description = "Documents, images, vidéos, musique et archives. Les programmes et raccourcis ne sont pas touchés.", Content = combo });
+            body.Children.Add(new SettingRow { Glyph = "\uE8DE", Title = L.T("Ranger les fichiers dans"), Description = L.T("Documents, images, vidéos, musique et archives. Les programmes et raccourcis ne sont pas touchés."), Content = combo });
             var plan = Cleaner.Plan(E.Icons, C.FileTarget, Engine.UserDesktop);
-            var b = new Button { Style = S("AccentBtn"), IsEnabled = plan.Count > 0, Content = plan.Count == 0 ? "Rien à ranger" : plan.Count == 1 ? "Ranger 1 fichier" : "Ranger " + plan.Count + " fichiers" };
+            var b = new Button { Style = S("AccentBtn"), IsEnabled = plan.Count > 0, Content = plan.Count == 0 ? L.T("Rien à ranger") : plan.Count == 1 ? L.T("Ranger 1 fichier") : L.T("Ranger ") + plan.Count + L.T(" fichiers") };
             b.Click += delegate { Run(() => MoveFiles(plan)); };
             string names = string.Join(", ", plan.Take(4).Select(x => x.Key.Name)) + (plan.Count > 4 ? "…" : "");
-            body.Children.Add(new SettingRow { Glyph = "\uE8A5", Title = plan.Count == 0 ? "Aucun fichier à ranger" : plan.Count + (plan.Count > 1 ? " fichiers concernés" : " fichier concerné"), Description = names, Content = b });
+            body.Children.Add(new SettingRow { Glyph = "\uE8A5", Title = plan.Count == 0 ? L.T("Aucun fichier à ranger") : plan.Count + (plan.Count > 1 ? L.T(" fichiers concernés") : L.T(" fichier concerné")), Description = names, Content = b });
             if (C.LastMoves.Count > 0)
             {
-                var u = new Button { Content = "Remettre sur le bureau" }; u.Click += delegate { Try(UndoFiles); };
-                body.Children.Add(new SettingRow { Glyph = "\uE7A7", Title = "Dernier rangement de fichiers", Description = C.LastMoves.Count + (C.LastMoves.Count > 1 ? " fichiers déplacés" : " fichier déplacé"), Content = u });
+                var u = new Button { Content = L.T("Remettre sur le bureau") }; u.Click += delegate { Try(UndoFiles); };
+                body.Children.Add(new SettingRow { Glyph = "\uE7A7", Title = L.T("Dernier rangement de fichiers"), Description = C.LastMoves.Count + (C.LastMoves.Count > 1 ? L.T(" fichiers déplacés") : L.T(" fichier déplacé")), Content = u });
             }
-            CleanSection(body, "Fichiers anciens ou volumineux", "Non modifiés depuis six mois, ou de plus de 200 Mo. À vous de voir s'ils servent encore.", Cleaner.Old(E.Icons));
+            CleanSection(body, L.T("Fichiers anciens ou volumineux"), L.T("Non modifiés depuis six mois, ou de plus de 200 Mo. À vous de voir s'ils servent encore."), Cleaner.Old(E.Icons));
         }
 
         void CleanSection(Panel body, string title, string desc, List<CleanItem> items)
         {
             body.Children.Add(new TextBlock { Style = S("H2"), Text = title });
-            if (items.Count == 0) { body.Children.Add(new SettingRow { Glyph = "\uE73E", Title = "Rien à signaler" }); return; }
+            if (items.Count == 0) { body.Children.Add(new SettingRow { Glyph = "\uE73E", Title = L.T("Rien à signaler") }); return; }
             var p = new StackPanel(); var boxes = new List<KeyValuePair<CheckBox, CleanItem>>();
             p.Children.Add(new TextBlock { Style = S("Sub"), Text = desc, Margin = new Thickness(0, 2, 0, 6) });
-            var del = new Button { Content = "Mettre à la Corbeille", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 4) };
+            var del = new Button { Content = L.T("Mettre à la Corbeille"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 4) };
             Action upd = () => del.IsEnabled = boxes.Any(x => x.Key.IsChecked == true);
             foreach (var it in items)
             {
@@ -554,11 +555,11 @@ namespace BureauNet
                 Run(async () =>
                 {
                     var sel = boxes.Where(x => x.Key.IsChecked == true).Select(x => x.Value.Icon).ToList();
-                    string list = string.Join("\n", sel.Take(8).Select(i => "•  " + i.Name)) + (sel.Count > 8 ? "\net " + (sel.Count - 8) + " autres" : "");
-                    if (!await Ask(sel.Count == 1 ? "Mettre cet élément à la Corbeille ?" : "Mettre ces " + sel.Count + " éléments à la Corbeille ?", list, "Mettre à la Corbeille", null)) return;
+                    string list = string.Join("\n", sel.Take(8).Select(i => "•  " + i.Name)) + (sel.Count > 8 ? L.T("\net ") + (sel.Count - 8) + L.T(" autres") : "");
+                    if (!await Ask(sel.Count == 1 ? L.T("Mettre cet élément à la Corbeille ?") : L.T("Mettre ces ") + sel.Count + L.T(" éléments à la Corbeille ?"), list, L.T("Mettre à la Corbeille"), null)) return;
                     int ok = Cleaner.Recycle(sel.Select(i => E.RealName(i.Id)).ToList(), hwnd);
                     RefreshAll();
-                    Toast(ok == sel.Count ? (ok == 1 ? "1 élément mis à la Corbeille." : ok + " éléments mis à la Corbeille.") : ok + " sur " + sel.Count + " mis à la Corbeille. Les autres n'ont pas pu être supprimés.", null, null);
+                    Toast(ok == sel.Count ? (ok == 1 ? L.T("1 élément mis à la Corbeille.") : ok + L.T(" éléments mis à la Corbeille.")) : ok + L.T(" sur ") + sel.Count + L.T(" mis à la Corbeille. Les autres n'ont pas pu être supprimés."), null, null);
                 });
             };
             body.Children.Add(new Border { Style = S("Card"), Child = p });
@@ -566,35 +567,35 @@ namespace BureauNet
 
         async Task MoveFiles(List<KeyValuePair<DeskIcon, string>> plan)
         {
-            string where = string.Join("\n", plan.GroupBy(p => p.Value).Select(g => "•  " + g.Count() + (g.Count() > 1 ? " fichiers vers " : " fichier vers ") + g.Key));
-            if (!await Ask("Ranger les fichiers du bureau ?", where + "\n\nVous pourrez les remettre sur le bureau ensuite.", "Ranger", null)) return;
+            string where = string.Join("\n", plan.GroupBy(p => p.Value).Select(g => "•  " + g.Count() + (g.Count() > 1 ? L.T(" fichiers vers ") : L.T(" fichier vers ")) + g.Key));
+            if (!await Ask(L.T("Ranger les fichiers du bureau ?"), where + L.T("\n\nVous pourrez les remettre sur le bureau ensuite."), L.T("Ranger"), null)) return;
             var errors = new List<string>(); var done = Cleaner.Execute(plan, errors);
             if (done.Count > 0) { C.LastMoves = done; Save(); }
             RefreshAll();
-            Toast(done.Count + (done.Count > 1 ? " fichiers rangés." : " fichier rangé.") + (errors.Count > 0 ? " " + errors.Count + " non déplacé(s), par exemple " + errors[0] : ""), done.Count > 0 ? "Annuler" : null, () => Try(UndoFiles));
+            Toast(done.Count + (done.Count > 1 ? L.T(" fichiers rangés.") : L.T(" fichier rangé.")) + (errors.Count > 0 ? " " + errors.Count + L.T(" non déplacé(s), par exemple ") + errors[0] : ""), done.Count > 0 ? L.T("Annuler") : null, () => Try(UndoFiles));
         }
         void UndoFiles()
         {
             C.LastMoves = Cleaner.UndoMoves(C.LastMoves); Save(); RefreshAll();
-            Toast(C.LastMoves.Count == 0 ? "Fichiers remis sur le bureau." : C.LastMoves.Count + " fichier(s) n'ont pas pu être remis.", null, null);
+            Toast(C.LastMoves.Count == 0 ? L.T("Fichiers remis sur le bureau.") : C.LastMoves.Count + L.T(" fichier(s) n'ont pas pu être remis."), null, null);
         }
 
         // ----- Dispositions -----
 
         async Task SaveLayout()
         {
-            if (!await Ask("Enregistrer la disposition", null, "Enregistrer", "Disposition " + (C.Saved.Count + 1))) return;
-            string n = F<TextBox>("DlgInput").Text.Trim(); C.Saved.Insert(0, E.Take(n.Length == 0 ? "Sans nom" : n)); Save(); FillSaved(); Toast("Disposition enregistrée.", null, null);
+            if (!await Ask(L.T("Enregistrer la disposition"), null, L.T("Enregistrer"), L.T("Disposition ") + (C.Saved.Count + 1))) return;
+            string n = F<TextBox>("DlgInput").Text.Trim(); C.Saved.Insert(0, E.Take(n.Length == 0 ? L.T("Sans nom") : n)); Save(); FillSaved(); Toast(L.T("Disposition enregistrée."), null, null);
         }
 
         void FillSaved()
         {
             var p = F<StackPanel>("SavedList"); p.Children.Clear();
             foreach (var s in C.Saved) p.Children.Add(SnapRow(s, C.Saved));
-            if (C.Saved.Count == 0) p.Children.Add(new SettingRow { Glyph = "\uE946", Title = "Aucune disposition enregistrée" });
+            if (C.Saved.Count == 0) p.Children.Add(new SettingRow { Glyph = "\uE946", Title = L.T("Aucune disposition enregistrée") });
             p = F<StackPanel>("HistoryList"); p.Children.Clear();
             foreach (var s in C.History) p.Children.Add(SnapRow(s, C.History));
-            if (C.History.Count == 0) p.Children.Add(new SettingRow { Glyph = "\uE946", Title = "L'historique est vide" });
+            if (C.History.Count == 0) p.Children.Add(new SettingRow { Glyph = "\uE946", Title = L.T("L'historique est vide") });
         }
 
         UIElement SnapRow(Snapshot s, List<Snapshot> list)
@@ -604,14 +605,14 @@ namespace BureauNet
             var rect = s.Screen != null && s.Screen.Length == 4 && s.Screen[2] > 0 ? new Rect(s.Screen[0], s.Screen[1], s.Screen[2], s.Screen[3]) : ScreenRect();
             prev.Show(rect, E.Icons, i => { int[] q; return s.Icons.TryGetValue(i.Id, out q) ? new POINT(q[0], q[1]) : (POINT?)null; }, s.IconSize, s.Zones, false);
             d.Children.Add(prev);
-            var del = new Button { Style = S("IconBtn"), Content = "\uE74D", Margin = new Thickness(6, 0, 0, 0), ToolTip = "Supprimer" }; AutomationProperties.SetName(del, "Supprimer " + s.Name); DockPanel.SetDock(del, Dock.Right);
-            del.Click += delegate { Run(async () => { if (list == C.Saved && !await Ask("Supprimer « " + s.Name + " » ?", "Cette disposition ne pourra pas être récupérée. Vos icônes ne bougent pas.", "Supprimer", null)) return; list.Remove(s); Save(); FillSaved(); }); };
+            var del = new Button { Style = S("IconBtn"), Content = "\uE74D", Margin = new Thickness(6, 0, 0, 0), ToolTip = L.T("Supprimer") }; AutomationProperties.SetName(del, L.T("Supprimer ") + s.Name); DockPanel.SetDock(del, Dock.Right);
+            del.Click += delegate { Run(async () => { if (list == C.Saved && !await Ask(L.T("Supprimer « ") + s.Name + L.T(" » ?"), L.T("Cette disposition ne pourra pas être récupérée. Vos icônes ne bougent pas."), L.T("Supprimer"), null)) return; list.Remove(s); Save(); FillSaved(); }); };
             d.Children.Add(del);
-            var go = new Button { Content = "Restaurer", VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(go, "Restaurer " + s.Name); DockPanel.SetDock(go, Dock.Right);
-            go.Click += delegate { Run(async () => { await E.Restore(s, C.Animate, true); AfterChange(); Done("Disposition restaurée."); }); };
+            var go = new Button { Content = L.T("Restaurer"), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(go, L.T("Restaurer ") + s.Name); DockPanel.SetDock(go, Dock.Right);
+            go.Click += delegate { Run(async () => { await E.Restore(s, C.Animate, true); AfterChange(); Done(L.T("Disposition restaurée.")); }); };
             d.Children.Add(go);
             var t = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; t.Children.Add(new TextBlock { Text = s.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            t.Children.Add(new TextBlock { Style = S("Sub"), Text = s.Date.ToLocalTime().ToString("d MMMM yyyy 'à' HH:mm") + "  ·  " + s.Icons.Count + " icônes" }); d.Children.Add(t);
+            t.Children.Add(new TextBlock { Style = S("Sub"), Text = s.Date.ToLocalTime().ToString(L.T("d MMMM yyyy 'à' HH:mm")) + "  ·  " + s.Icons.Count + L.T(" icônes") }); d.Children.Add(t);
             return new Border { Style = S("Card"), Padding = new Thickness(12, 9, 12, 9), Child = d };
         }
 
@@ -620,14 +621,14 @@ namespace BureauNet
         async Task Tidy(string mode)
         {
             var r = await E.Apply(mode, C.Animate); if (r == null) return;
-            AfterChange(); Done(mode == "shape" ? "Motif appliqué." : "Bureau rangé.");
+            AfterChange(); Done(mode == "shape" ? L.T("Motif appliqué.") : L.T("Bureau rangé."));
         }
         async Task Undo()
         {
-            if (!await E.Undo(C.Animate)) { Toast("Rien à annuler.", null, null); return; }
-            AfterChange(); Toast("Le bureau est revenu comme avant.", null, null);
+            if (!await E.Undo(C.Animate)) { Toast(L.T("Rien à annuler."), null, null); return; }
+            AfterChange(); Toast(L.T("Le bureau est revenu comme avant."), null, null);
         }
-        void Done(string text) { Toast(text, "Annuler", () => Run(Undo)); }
+        void Done(string text) { Toast(text, L.T("Annuler"), () => Run(Undo)); }
         void AfterChange() { known = new HashSet<string>(E.Icons.Select(i => i.Id)); UpdateFrames(); LoadValues(); Save(); if (W.IsVisible) RefreshPage(); }
         void CheckAsync(string name, Func<bool> get, Func<bool, Task> set)
         {
@@ -642,23 +643,23 @@ namespace BureauNet
         async Task SetBlank(bool hide)
         {
             C.BlankNames = hide; int failed = await E.SyncNames(true); AfterChange();
-            Toast(failed > 0 ? failed + (failed > 1 ? " éléments n'ont" : " élément n'a") + " pas pu être renommé : en cours d'utilisation, ou autorisation refusée."
-                : hide ? "Noms rendus invisibles. Les vrais noms sont archivés." : "Les vrais noms sont de retour.", null, null);
+            Toast(failed > 0 ? failed + (failed > 1 ? L.T(" éléments n'ont") : L.T(" élément n'a")) + L.T(" pas pu être renommé : en cours d'utilisation, ou autorisation refusée.")
+                : hide ? L.T("Noms rendus invisibles. Les vrais noms sont archivés.") : L.T("Les vrais noms sont de retour."), null, null);
         }
 
         async Task SetBlankAll(bool all)
         {
-            if (all && !await Ask("Inclure les dossiers et les fichiers ?", "Ils seront vraiment renommés. Un programme ou un raccourci qui utilise l'un d'eux ne le trouvera plus tant que l'option est active.\n\nLes vrais noms reviennent quand vous désactivez.", "Inclure", null)) return;
+            if (all && !await Ask(L.T("Inclure les dossiers et les fichiers ?"), L.T("Ils seront vraiment renommés. Un programme ou un raccourci qui utilise l'un d'eux ne le trouvera plus tant que l'option est active.\n\nLes vrais noms reviennent quand vous désactivez."), L.T("Inclure"), null)) return;
             C.BlankAll = all; Save(); if (C.BlankNames) await SetBlank(true);
         }
 
         async Task SetArrow(bool hide)
         {
-            if (!await Ask(hide ? "Retirer la flèche des raccourcis ?" : "Remettre la flèche des raccourcis ?",
-                "Windows va demander une autorisation d'administrateur, car ce réglage concerne tous les utilisateurs du PC.\n\nL'Explorateur redémarre ensuite : l'écran clignote un instant et vos fenêtres de dossiers ouvertes se ferment.", hide ? "Retirer la flèche" : "Remettre la flèche", null)) return;
-            if (!await Elevated.Run(hide ? "arrow-hide" : "arrow-show")) { Toast("Rien n'a changé : l'autorisation a été refusée.", null, null); return; }
+            if (!await Ask(hide ? L.T("Retirer la flèche des raccourcis ?") : L.T("Remettre la flèche des raccourcis ?"),
+                L.T("Windows va demander une autorisation d'administrateur, car ce réglage concerne tous les utilisateurs du PC.\n\nL'Explorateur redémarre ensuite : l'écran clignote un instant et vos fenêtres de dossiers ouvertes se ferment."), hide ? L.T("Retirer la flèche") : L.T("Remettre la flèche"), null)) return;
+            if (!await Elevated.Run(hide ? "arrow-hide" : "arrow-show")) { Toast(L.T("Rien n'a changé : l'autorisation a été refusée."), null, null); return; }
             CloseFrames(); await E.RestartExplorer(); AfterChange();
-            Toast(hide ? "Flèche retirée." : "Flèche remise.", null, null);
+            Toast(hide ? L.T("Flèche retirée.") : L.T("Flèche remise."), null, null);
         }
 
         // ----- Mises à jour -----
@@ -674,20 +675,20 @@ namespace BureauNet
             try
             {
                 if (ready == null) ready = await Updater.Check();
-                if (ready == null) { UpdateText("Vous avez la dernière version."); return; }
+                if (ready == null) { UpdateText(L.T("Vous avez la dernière version.")); return; }
             }
             catch (InvalidOperationException) { return; } // pas de connexion : on réessaiera plus tard
             if (!W.IsVisible && !E.Busy && dialog == null) await InstallUpdate();
-            else { ShowReady(); Toast("La version " + ready.Version + " est disponible.", "Mettre à jour", () => Run(InstallUpdate)); }
+            else { ShowReady(); Toast(L.T("La version ") + ready.Version + L.T(" est disponible."), L.T("Mettre à jour"), () => Run(InstallUpdate)); }
         }
-        void ShowReady() { UpdateText("La version " + ready.Version + " est disponible."); F<Button>("UpdateBtn").Content = "Mettre à jour"; }
+        void ShowReady() { UpdateText(L.T("La version ") + ready.Version + L.T(" est disponible.")); F<Button>("UpdateBtn").Content = L.T("Mettre à jour"); }
 
         async Task UpdateClick()
         {
             if (updating) return;
             if (ready != null) { await InstallUpdate(); return; }
-            var b = F<Button>("UpdateBtn"); b.IsEnabled = false; UpdateText("Recherche en cours…");
-            try { ready = await Updater.Check(); if (ready != null) ShowReady(); else UpdateText("Vous avez la dernière version."); }
+            var b = F<Button>("UpdateBtn"); b.IsEnabled = false; UpdateText(L.T("Recherche en cours…"));
+            try { ready = await Updater.Check(); if (ready != null) ShowReady(); else UpdateText(L.T("Vous avez la dernière version.")); }
             catch (Exception e) { UpdateText(e.Message); }
             finally { b.IsEnabled = true; }
         }
@@ -695,14 +696,14 @@ namespace BureauNet
         async Task InstallUpdate()
         {
             if (updating || ready == null) return;
-            updating = true; var b = F<Button>("UpdateBtn"); b.IsEnabled = false; UpdateText("Téléchargement et vérification…");
+            updating = true; var b = F<Button>("UpdateBtn"); b.IsEnabled = false; UpdateText(L.T("Téléchargement et vérification…"));
             try
             {
                 await Updater.Install(ready, AppPath);
                 while (E.Busy) await Task.Delay(200);
                 Updater.Relaunch(AppPath, !W.IsVisible); Quit();
             }
-            catch (Exception e) { ready = null; b.Content = "Rechercher"; UpdateText(e.Message); throw; }
+            catch (Exception e) { ready = null; b.Content = L.T("Rechercher"); UpdateText(e.Message); throw; }
             finally { updating = false; b.IsEnabled = true; }
         }
 
@@ -710,8 +711,8 @@ namespace BureauNet
         void SetNames(bool hide)
         {
             E.SetNames(hide); Save(); LoadValues(); if (W.IsVisible && loaded) RefreshPage();
-            if (hide) Toast("Noms masqués. Ils le restent tant que Bureau Net est ouvert, même à côté de l'horloge.", null, null);
-            else Toast("Noms affichés. S'ils se chevauchent, rangez le bureau.", "Ranger", () => Run(() => Tidy("tidy")));
+            if (hide) Toast(L.T("Noms masqués. Ils le restent tant que Bureau Net est ouvert, même à côté de l'horloge."), null, null);
+            else Toast(L.T("Noms affichés. S'ils se chevauchent, rangez le bureau."), L.T("Ranger"), () => Run(() => Tidy("tidy")));
         }
         void ToggleIcons() { E.ToggleVisible(); UpdateFrames(); if (W.IsVisible && loaded) RefreshPage(); }
 

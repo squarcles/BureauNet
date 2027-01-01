@@ -65,14 +65,14 @@ namespace BureauNet
             if (c.Presentation == "zones")
             {
                 if (Zones(groups, c.Side, area, m, locked, res)) return res;
-                if (c.Spacing > 1 && Zones(groups, c.Side, area, m0, locked, res)) { res.Note = "Espacement réduit pour que tout tienne à l'écran."; return res; }
-                res.Note = "Pas assez de place pour les cadres : les groupes sont affichés sans cadre. Essayez des icônes plus petites.";
+                if (c.Spacing > 1 && Zones(groups, c.Side, area, m0, locked, res)) { res.Note = L.T("Espacement réduit pour que tout tienne à l'écran."); return res; }
+                res.Note = L.T("Pas assez de place pour les cadres : les groupes sont affichés sans cadre. Essayez des icônes plus petites.");
             }
             for (int mode = 0; mode < 4; mode++)
                 if (Flow(groups, c.Side, area, m, locked, mode, res))
                 {
-                    if (mode == 2 && groups.Count > 1) res.Note = "Peu de place : les groupes se suivent sans séparation.";
-                    if (mode == 3) res.Note = "Le bureau est très rempli : les icônes sont resserrées. Essayez des icônes plus petites.";
+                    if (mode == 2 && groups.Count > 1) res.Note = L.T("Peu de place : les groupes se suivent sans séparation.");
+                    if (mode == 3) res.Note = L.T("Le bureau est très rempli : les icônes sont resserrées. Essayez des icônes plus petites.");
                     return res;
                 }
             return res;
@@ -165,12 +165,12 @@ namespace BureauNet
                 if (side == "center") y += (a.Height - 2 * ZGap - maxH) / 2;
                 x += a.X + ZGap; y += a.Y + ZGap;
                 var cat = Categories.Get(groups[i][0].Category);
-                res.Zones.Add(new Zone { Title = cat.Name, Color = cat.Color, X = (int)x, Y = (int)y, W = (int)r.Width, H = (int)r.Height });
+                res.Zones.Add(new Zone { Title = cat.Key, Color = cat.Color, X = (int)x, Y = (int)y, W = (int)r.Width, H = (int)r.Height });
                 for (int k = 0; k < groups[i].Count; k++)
                     res.Pos[groups[i][k].Id] = ToPos(x + Pad + (k % bestW) * m.Cw, y + Title + (k / bestW) * m.Ch, m);
             }
             if (locked.Any(l => res.Zones.Any(z => l.IntersectsWith(new Rect(z.X, z.Y, z.W, z.H)))))
-                res.Note = "Une icône verrouillée se trouve sous un cadre.";
+                res.Note = L.T("Une icône verrouillée se trouve sous un cadre.");
             return true;
         }
 
@@ -208,17 +208,18 @@ namespace BureauNet
             for (int i = 0; i < rest.Count; i++)
                 res.Pos[rest[i].Id] = ToPos(area.X + (i / rows) * pitch, area.Y + (i % rows) * m.Ch, m);
             res.InShape = inShape;
-            if (inShape == 0) res.Note = shape.Id == "draw" ? "Dessinez votre motif à la souris dans l'aperçu." : "Écrivez un mot pour créer le motif.";
-            else if (pitch < m.Cw) res.Note = "Trop d'icônes pour cet écran : celles du côté sont resserrées. Essayez des icônes plus petites ou sans nom.";
-            else if (rest.Count > 0) res.Note = inShape + " icônes dans le motif, " + rest.Count + " rangées sur le côté.";
-            else res.Note = "Toutes les icônes sont dans le motif.";
+            if (inShape == 0) res.Note = shape.Id == "draw" ? L.T("Dessinez votre motif à la souris dans l'aperçu.") : L.T("Écrivez un mot pour créer le motif.");
+            else if (pitch < m.Cw) res.Note = L.T("Trop d'icônes pour cet écran : celles du côté sont resserrées. Essayez des icônes plus petites ou sans nom.");
+            else if (rest.Count > 0) res.Note = inShape + L.T(" icônes dans le motif, ") + rest.Count + L.T(" rangées sur le côté.");
+            else res.Note = L.T("Toutes les icônes sont dans le motif.");
             return res;
         }
     }
 
     public class ShapeDef
     {
-        public string Id, Name;
+        public string Id, Key;
+        public string Name { get { return L.T(Key); } }
         public bool Nested, Stretch;                 // Nested : plusieurs contours emboîtés possibles
         public Func<Config, List<List<Point>>> Make; // tracé libre, l'échelle est calculée ensuite
         public bool Closed;
@@ -231,7 +232,7 @@ namespace BureauNet
 
         static void Closed(string id, string name, Func<List<Point>> f)
         {
-            All.Add(new ShapeDef { Id = id, Name = name, Nested = true, Closed = true, Make = c => new List<List<Point>> { f() } });
+            All.Add(new ShapeDef { Id = id, Key = name, Nested = true, Closed = true, Make = c => new List<List<Point>> { f() } });
         }
         static List<Point> Param(int n, double from, double to, Func<double, Point> f)
         {
@@ -258,9 +259,9 @@ namespace BureauNet
             Closed("heart", "Cœur", () => Param(200, 0, Tau, t => new Point(16 * Math.Pow(Math.Sin(t), 3), -(13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t)))));
             Closed("circle", "Cercle", () => Param(120, -Math.PI / 2, 1.5 * Math.PI, t => new Point(Math.Cos(t), Math.Sin(t))));
             Closed("star", "Étoile", () => Regular(5, 0.45));
-            All.Add(new ShapeDef { Id = "spiral", Name = "Spirale" });
-            All.Add(new ShapeDef { Id = "wave", Name = "Vagues", Stretch = true });
-            All.Add(new ShapeDef { Id = "frame", Name = "Cadre", Stretch = true, Closed = true });
+            All.Add(new ShapeDef { Id = "spiral", Key = "Spirale" });
+            All.Add(new ShapeDef { Id = "wave", Key = "Vagues", Stretch = true });
+            All.Add(new ShapeDef { Id = "frame", Key = "Cadre", Stretch = true, Closed = true });
             Closed("diamond", "Losange", () => Poly("0,-1 1,0 0,1 -1,0 0,-1"));
             Closed("triangle", "Triangle", () => Regular(3, 0));
             Closed("hexagon", "Hexagone", () => Regular(6, 0));
@@ -277,12 +278,12 @@ namespace BureauNet
             Closed("tree", "Sapin", () => Poly("0,-1 0.42,-0.45 0.22,-0.45 0.65,0.1 0.36,0.1 0.85,0.7 0.15,0.7 0.15,1 -0.15,1 -0.15,0.7 -0.85,0.7 -0.36,0.1 -0.65,0.1 -0.22,-0.45 -0.42,-0.45 0,-1"));
             Closed("house", "Maison", () => Poly("0,-1 1,-0.1 0.75,-0.1 0.75,0.9 -0.75,0.9 -0.75,-0.1 -1,-0.1 0,-1"));
             Closed("arrow", "Flèche", () => Poly("1,0 0.2,-0.75 0.2,-0.3 -1,-0.3 -1,0.3 0.2,0.3 0.2,0.75 1,0"));
-            All.Add(new ShapeDef { Id = "smile", Name = "Sourire", Make = c => new List<List<Point>> {
+            All.Add(new ShapeDef { Id = "smile", Key = "Sourire", Make = c => new List<List<Point>> {
                 Param(120, -Math.PI / 2, 1.5 * Math.PI, t => new Point(Math.Cos(t), Math.Sin(t))),
                 Param(40, Math.PI * 0.85, Math.PI * 0.15, t => new Point(0.58 * Math.Cos(t), 0.05 + 0.55 * Math.Sin(t))),
                 Poly("-0.35,-0.42 -0.35,-0.15"), Poly("0.35,-0.42 0.35,-0.15") } });
-            All.Add(new ShapeDef { Id = "text", Name = "Mot", Make = c => StrokeFont.Text(c.ShapeText) });
-            All.Add(new ShapeDef { Id = "draw", Name = "Dessin libre", Make = c => c.Drawing.Select(s => s.Select(p => new Point(p[0], p[1])).ToList()).Where(s => s.Count > 0).ToList() });
+            All.Add(new ShapeDef { Id = "text", Key = "Mot", Make = c => StrokeFont.Text(c.ShapeText) });
+            All.Add(new ShapeDef { Id = "draw", Key = "Dessin libre", Make = c => c.Drawing.Select(s => s.Select(p => new Point(p[0], p[1])).ToList()).Where(s => s.Count > 0).ToList() });
         }
 
         /// <summary>Tracé mis à l'échelle (centré en 0,0) pour k contours emboîtés.</summary>

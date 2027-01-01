@@ -31,7 +31,7 @@ namespace BureauNet
             object l = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { path });
             l.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, l, new object[] { Exe });
             l.GetType().InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, l, new object[] { Dir });
-            l.GetType().InvokeMember("Description", BindingFlags.SetProperty, null, l, new object[] { "Range les icônes du bureau" });
+            l.GetType().InvokeMember("Description", BindingFlags.SetProperty, null, l, new object[] { L.T("Range les icônes du bureau") });
             l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
         }
 
@@ -63,7 +63,7 @@ namespace BureauNet
 
         public static void Uninstall(bool silent)
         {
-            if (!silent && MessageBox.Show("Désinstaller Bureau Net ?\n\nVos icônes restent sur le bureau, avec leurs vrais noms.", "Bureau Net", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!silent && MessageBox.Show(L.T("Désinstaller Bureau Net ?\n\nVos icônes restent sur le bureau, avec leurs vrais noms."), "Bureau Net", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             CloseRunning();
             var c = Config.Load();
             if (c.BlankNames || c.BlankFiles.Count > 0)
@@ -75,11 +75,11 @@ namespace BureauNet
                 Dispatcher.PushFrame(f);
                 if (failed > 0)
                 {
-                    if (!silent) MessageBox.Show("Certains raccourcis n'ont pas retrouvé leur vrai nom. Bureau Net reste installé pour ne pas perdre ces noms.\n\nFermez les programmes qui les utilisent, puis réessayez." + (error == null ? "" : "\n\n" + error.InnerException.Message), "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    if (!silent) MessageBox.Show(L.T("Certains raccourcis n'ont pas retrouvé leur vrai nom. Bureau Net reste installé pour ne pas perdre ces noms.\n\nFermez les programmes qui les utilisent, puis réessayez.") + (error == null ? "" : "\n\n" + error.InnerException.Message), "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
             }
-            if (!silent && Arrow.Hidden && MessageBox.Show("Remettre aussi la petite flèche des raccourcis ?\n\nWindows demandera une autorisation. La flèche reviendra au prochain démarrage.", "Bureau Net", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Elevated.Run("arrow-show").Wait();
+            if (!silent && Arrow.Hidden && MessageBox.Show(L.T("Remettre aussi la petite flèche des raccourcis ?\n\nWindows demandera une autorisation. La flèche reviendra au prochain démarrage."), "Bureau Net", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) Elevated.Run("arrow-show").Wait();
             Startup.Enabled = false;
             foreach (var l in new[] { MenuLink, DeskLink }) if (File.Exists(l)) File.Delete(l);
             Registry.CurrentUser.DeleteSubKeyTree(Key, false);
@@ -87,7 +87,7 @@ namespace BureauNet
             if (File.Exists(Exe)) File.Move(Exe, Path.Combine(Path.GetTempPath(), "BureauNet-" + Guid.NewGuid().ToString("N") + ".tmp"));
             foreach (var f in Directory.Exists(Dir) ? Directory.GetFiles(Dir, "BureauNet.exe*") : new string[0]) try { File.Delete(f); } catch (Exception) { }
             if (Directory.Exists(Dir) && !Directory.EnumerateFileSystemEntries(Dir).Any()) Directory.Delete(Dir);
-            if (!silent) MessageBox.Show("Bureau Net est désinstallé.", "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (!silent) MessageBox.Show(L.T("Bureau Net est désinstallé."), "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 }

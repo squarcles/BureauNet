@@ -11,8 +11,9 @@ namespace BureauNet
 {
     public class Category
     {
-        public string Id, Name, Glyph, Color;
-        public Category(string id, string name, string glyph, string color) { Id = id; Name = name; Glyph = glyph; Color = color; }
+        public string Id, Key, Glyph, Color;
+        public string Name { get { return L.T(Key); } }
+        public Category(string id, string name, string glyph, string color) { Id = id; Key = name; Glyph = glyph; Color = color; }
         public override string ToString() { return Name; }
     }
 
@@ -87,6 +88,7 @@ namespace BureauNet
         public bool TrayOnClose { get; set; }
         public bool AutoUpdate { get; set; }
         public bool TrayHintShown { get; set; }
+        public string Language { get; set; }       // system, fr, en
         public string Theme { get; set; }          // system, light, dark
         public string FileTarget { get; set; }     // folders, libraries
         // Données
@@ -101,7 +103,7 @@ namespace BureauNet
             Shape = "heart"; ShapeText = "SALUT"; ShapeSize = 0.9; ShapeSort = "color"; ShapeHideNames = true; Drawing = new List<List<double[]>>();
             Screen = ""; LastMode = "tidy"; Animate = true; AutoUpdate = true;
             Overrides = new Dictionary<string, string>(); Locked = new List<string>(); SystemNames = new Dictionary<string, string>(); BlankFiles = new List<MoveRecord>();
-            Hotkeys = true; TrayOnClose = true; Theme = "system"; FileTarget = "folders";
+            Hotkeys = true; TrayOnClose = true; Theme = "system"; Language = "system"; FileTarget = "folders";
             Saved = new List<Snapshot>(); History = new List<Snapshot>(); Zones = new List<Zone>(); LastMoves = new List<MoveRecord>();
         }
 

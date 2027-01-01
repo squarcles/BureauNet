@@ -272,6 +272,7 @@
       </StackPanel></ScrollViewer>
 
       <ScrollViewer x:Name="PageSettings" Style="{StaticResource Page}"><StackPanel><TextBlock Style="{StaticResource H1}" Text="Paramètres"/>
+        <l:SettingRow Glyph="&#xF2B7;" Title="Langue" Description="L'application redémarre pour changer de langue"><ComboBox x:Name="SetLang"><ComboBoxItem Tag="system" Content="Comme Windows"/><ComboBoxItem Tag="fr" Content="Français"/><ComboBoxItem Tag="en" Content="English"/></ComboBox></l:SettingRow>
         <l:SettingRow Glyph="&#xE790;" Title="Thème" Description="La couleur d'accent est celle de Windows"><ComboBox x:Name="SetTheme"><ComboBoxItem Tag="system" Content="Comme Windows"/><ComboBoxItem Tag="light" Content="Clair"/><ComboBoxItem Tag="dark" Content="Sombre"/></ComboBox></l:SettingRow>
         <l:SettingRow Glyph="&#xE8AC;" Title="Masquer le nom des icônes du bureau" Description="Tant que Bureau Net est ouvert, même à côté de l'horloge"><CheckBox x:Name="SetNames" Style="{StaticResource Switch}"/></l:SettingRow>
         <l:SettingRow Glyph="&#xE8AC;" Title="Rendre les noms invisibles pour de bon" Description="Renomme les raccourcis avec des caractères invisibles. Tient même quand Bureau Net est fermé. Les vrais noms sont archivés et reviennent quand vous désactivez."><CheckBox x:Name="SetBlank" Style="{StaticResource Switch}"/></l:SettingRow>
@@ -293,7 +294,7 @@
     <Grid x:Name="Overlay" Grid.ColumnSpan="2" Visibility="Collapsed" Background="#66000000" KeyboardNavigation.TabNavigation="Cycle">
       <Border Width="460" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource Popup}" BorderBrush="{DynamicResource CtlStroke}" BorderThickness="1" CornerRadius="8"><StackPanel>
         <StackPanel Margin="24,22,24,22"><TextBlock x:Name="DlgTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="DlgText" TextWrapping="Wrap" Margin="0,12,0,0"/><TextBox x:Name="DlgInput" Margin="0,14,0,0" MaxLength="60"/></StackPanel>
-        <Border Background="{DynamicResource Bg}" CornerRadius="0,0,8,8" Padding="24,18"><UniformGrid Columns="2"><Button x:Name="DlgOk" Style="{StaticResource AccentBtn}" Margin="0,0,4,0"/><Button x:Name="DlgCancel" Content="Annuler" Margin="4,0,0,0"/></UniformGrid></Border>
+        <Border Background="{DynamicResource Bg}" CornerRadius="0,0,8,8" Padding="24,18"><UniformGrid Columns="2"><Button x:Name="DlgOk" Style="{StaticResource AccentBtn}" Margin="0,0,4,0"/><Button x:Name="DlgCancel" Content="Annuler " Margin="4,0,0,0"/></UniformGrid></Border>
       </StackPanel></Border></Grid>
   </Grid>
 </Window>

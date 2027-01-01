@@ -170,7 +170,7 @@ namespace BureauNet
             var windows = (IShellWindows)new ShellWindowsClass();
             object loc = 0, root = null; int hwnd;
             object disp = windows.FindWindowSW(ref loc, ref root, 8, out hwnd, 1);
-            if (disp == null) throw new InvalidOperationException("Le bureau Windows n'est pas accessible pour le moment.");
+            if (disp == null) throw new InvalidOperationException(L.T("Le bureau Windows n'est pas accessible pour le moment."));
             Guid sid = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837"), iid = typeof(IShellBrowser).GUID;
             var browser = (IShellBrowser)((IOleServiceProvider)disp).QueryService(ref sid, ref iid);
             object sv = browser.QueryActiveShellView();

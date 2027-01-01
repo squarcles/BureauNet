@@ -63,7 +63,7 @@ namespace BureauNet
         static DeskIcon Read(DesktopView v, string id, bool isPath, DateTime stamp, Config cfg)
         {
             string shown = v.DisplayName(id), real = null;
-            if (!isPath) { string n; if (BlankNames.IsBlank(shown)) shown = cfg.SystemNames.TryGetValue(id, out n) ? n : "Élément de Windows"; }
+            if (!isPath) { string n; if (BlankNames.IsBlank(shown)) shown = cfg.SystemNames.TryGetValue(id, out n) ? n : L.T("Élément de Windows"); }
             else
             {
                 var rec = cfg.BlankFiles.FirstOrDefault(r => r.To.Equals(id, StringComparison.OrdinalIgnoreCase));
@@ -165,7 +165,7 @@ namespace BureauNet
                 using (var v = new DesktopView())
                 {
                     Scan(v);
-                    PushHistory(mode == "shape" ? "Avant le motif « " + Shapes.Get(Cfg.Shape).Name + " »" : "Avant le rangement", v);
+                    PushHistory(mode == "shape" ? L.T("Avant le motif « ") + Shapes.Get(Cfg.Shape).Name + L.T(" »") : L.T("Avant le rangement"), v);
                     if (!v.IconsVisible) { v.ToggleIcons(); IconsVisible = true; }
                     bool hide = Cfg.HideNames || mode == "shape" && Cfg.ShapeHideNames;
                     Cfg.NamesHiddenNow = hide;
@@ -225,7 +225,7 @@ namespace BureauNet
             {
                 using (var v = new DesktopView())
                 {
-                    if (keepHistory) PushHistory("Avant « " + s.Name + " »", v);
+                    if (keepHistory) PushHistory(L.T("Avant « ") + s.Name + L.T(" »"), v);
                     if (!v.IconsVisible) v.ToggleIcons();
                     uint mask = DesktopView.AUTOARRANGE | DesktopView.SNAP | DesktopView.HIDENAMES;
                     v.SetFlags(mask, s.Flags & DesktopView.HIDENAMES);
@@ -468,7 +468,7 @@ namespace BureauNet
 
         public static List<CleanItem> Broken(List<DeskIcon> icons)
         {
-            return icons.Where(TargetMissing).Select(i => new CleanItem { Icon = i, Suggested = true, Reason = "Programme ou fichier introuvable : " + i.Target }).ToList();
+            return icons.Where(TargetMissing).Select(i => new CleanItem { Icon = i, Suggested = true, Reason = L.T("Programme ou fichier introuvable : ") + i.Target }).ToList();
         }
 
         public static List<CleanItem> Duplicates(List<DeskIcon> icons)
@@ -478,7 +478,7 @@ namespace BureauNet
             {
                 // On garde de préférence celui commun à tous les utilisateurs (sa suppression demande des droits d'administrateur)
                 var keep = g.OrderByDescending(i => i.IsPublic).ThenBy(i => i.Name.Length).First();
-                foreach (var i in g.Where(i => i != keep)) res.Add(new CleanItem { Icon = i, Suggested = true, Reason = "Ouvre la même chose que « " + keep.Name + " »" });
+                foreach (var i in g.Where(i => i != keep)) res.Add(new CleanItem { Icon = i, Suggested = true, Reason = L.T("Ouvre la même chose que « ") + keep.Name + L.T(" »") });
             }
             return res;
         }
@@ -487,14 +487,14 @@ namespace BureauNet
         {
             return icons.Where(i => i.IsLooseFile && (DateTime.Now - i.Date).TotalDays > 180 || i.IsLooseFile && i.Size > 200L << 20)
                 .OrderByDescending(i => i.Size)
-                .Select(i => new CleanItem { Icon = i, Reason = SizeText(i.Size) + ", modifié le " + i.Date.ToString("d MMMM yyyy") }).ToList();
+                .Select(i => new CleanItem { Icon = i, Reason = SizeText(i.Size) + L.T(", modifié le ") + i.Date.ToString(L.T("d MMMM yyyy")) }).ToList();
         }
 
         public static string SizeText(long b)
         {
-            if (b >= 1L << 30) return (b / (double)(1L << 30)).ToString("0.0") + " Go";
-            if (b >= 1L << 20) return (b / (double)(1L << 20)).ToString("0") + " Mo";
-            return Math.Max(1, b >> 10) + " Ko";
+            if (b >= 1L << 30) return (b / (double)(1L << 30)).ToString("0.0") + L.T(" Go");
+            if (b >= 1L << 20) return (b / (double)(1L << 20)).ToString("0") + L.T(" Mo");
+            return Math.Max(1, b >> 10) + L.T(" Ko");
         }
 
         /// <summary>Envoie à la Corbeille ; Windows prévient si un fichier est trop gros pour y aller.</summary>
@@ -518,7 +518,7 @@ namespace BureauNet
             var res = new List<KeyValuePair<DeskIcon, string>>();
             foreach (var i in icons.Where(x => x.IsLooseFile && !x.Locked && !x.IsPublic && Movable.Contains(x.Category)))
             {
-                string dir = Path.Combine(desktop, "Mes fichiers", Categories.Get(i.Category).Name);
+                string dir = Path.Combine(desktop, L.T("Mes fichiers"), Categories.Get(i.Category).Name);
                 if (mode == "libraries")
                     dir = Environment.GetFolderPath(i.Category == "images" ? Environment.SpecialFolder.MyPictures : i.Category == "videos" ? Environment.SpecialFolder.MyVideos
                         : i.Category == "music" ? Environment.SpecialFolder.MyMusic : Environment.SpecialFolder.MyDocuments);
@@ -559,7 +559,7 @@ namespace BureauNet
                     if (!File.Exists(m.To)) continue;
                     File.Move(m.To, FreeName(m.From));
                     string d = Path.GetDirectoryName(m.To);
-                    for (int k = 0; k < 2 && d.Contains(@"\Mes fichiers"); k++, d = Path.GetDirectoryName(d))
+                    for (int k = 0; k < 2 && (d.Contains(@"\Mes fichiers") || d.Contains(@"\My files")); k++, d = Path.GetDirectoryName(d))
                         if (!Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
                 }
                 catch (Exception) { left.Add(m); }

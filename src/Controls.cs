@@ -188,7 +188,7 @@ namespace BureauNet
             dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(205, c.R, c.G, c.B)), null, new Rect(r.X, r.Y, r.Width, bar));
             dc.Pop();
             if (bar < 9) return;
-            var t = new FormattedText(z.Title, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 13 * scale, Brushes.White, dpi);
+            var t = new FormattedText(L.T(z.Title), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 13 * scale, Brushes.White, dpi);
             t.MaxTextWidth = Math.Max(1, r.Width - 16 * scale); t.MaxLineCount = 1; t.Trimming = TextTrimming.CharacterEllipsis;
             dc.DrawText(t, new Point(r.X + 10 * scale, r.Y + (bar - t.Height) / 2));
         }

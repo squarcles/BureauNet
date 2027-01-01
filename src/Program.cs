@@ -8,7 +8,7 @@ using System.Windows;
 [assembly: AssemblyTitle("Bureau Net")]
 [assembly: AssemblyProduct("Bureau Net")]
 [assembly: AssemblyDescription("Range les icônes du bureau")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace BureauNet
@@ -19,6 +19,7 @@ namespace BureauNet
         static void Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--admin") { Environment.Exit(Elevated.Execute(args[1])); return; }
+            var config = Config.Load(); L.Init(config.Language);
             if (args.Contains("--uninstall")) { new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Installer.Uninstall(args.Contains("--silent")); return; }
             int after = Array.IndexOf(args, "--after"), pid;
             if (after >= 0 && after + 1 < args.Length && int.TryParse(args[after + 1], out pid))
@@ -32,7 +33,7 @@ namespace BureauNet
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 try
                 {
-                    var ui = new MainUi(Config.Load());
+                    var ui = new MainUi(after >= 0 ? Config.Load() : config);
                     ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.Dispatcher.BeginInvoke(new Action(ui.ShowWindow)), null, -1, false);
                     quit.Reset(); ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => app.Dispatcher.BeginInvoke(new Action(ui.Quit)), null, -1, true);
                     ui.Start(args.Contains("--tray"));
@@ -40,7 +41,7 @@ namespace BureauNet
                 }
                 catch (Exception e)
                 {
-                    MessageBox.Show("Bureau Net n'a pas pu démarrer.\n\n" + e.Message, "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(L.T("Bureau Net n'a pas pu démarrer.\n\n") + e.Message, "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
         }
