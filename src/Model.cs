@@ -22,7 +22,7 @@ namespace BureauNet
         public string Id, Name, RealFile = "", Ext = "", Target = "", Args = "", Category, AutoCategory;
         public bool IsSystem, IsFolder, IsLink, IsUrl, Locked, IsPublic;
         public DateTime Date; public long Size;
-        public ImageSource Image; public double Hue, Sat, Lum;
+        public ImageSource Image; public bool Colored; public double Hue, Sat, Lum;
         public POINT Pos;
         public bool IsLooseFile { get { return !IsSystem && !IsFolder && !IsLink && !IsUrl; } }
     }

@@ -68,7 +68,7 @@ namespace BureauNet
         public void EnsureWindow()
         {
             if (W != null) return;
-            RenderOptions.ProcessRenderMode = RenderMode.Default;
+            RenderOptions.ProcessRenderMode = RenderMode.Default; E.KeepImages = true;
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("ui.xaml")) using (var r = new StreamReader(s)) W = (Window)XamlReader.Parse(L.Xaml(r.ReadToEnd()));
             W.Height = Math.Min(W.Height, SystemParameters.WorkArea.Height - 20); W.Width = Math.Min(W.Width, SystemParameters.WorkArea.Width - 20);
             W.SourceInitialized += delegate { Theme.Apply(W, C.Theme); };

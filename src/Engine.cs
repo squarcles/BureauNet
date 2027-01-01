@@ -20,6 +20,9 @@ namespace BureauNet
         public POINT Origin; public POINT Spacing; public int IconSize; public bool IconsVisible = true, NamesHidden;
         double textWidth = 94, textHeight = 50;
         public bool Busy { get; private set; }
+
+        /// <summary>Vrai quand la fenêtre est ouverte : les images des icônes sont alors gardées en mémoire.</summary>
+        public bool KeepImages;
         readonly Dictionary<string, DeskIcon> cache = new Dictionary<string, DeskIcon>(StringComparer.OrdinalIgnoreCase);
 
         public static readonly string UserDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -45,6 +48,7 @@ namespace BureauNet
                 if (isPath) try { stamp = File.GetLastWriteTime(id); } catch (Exception) { }
                 if (!cache.TryGetValue(id, out i) || i.Date != stamp) { i = Read(v, id, isPath, stamp, Cfg); cache[id] = i; }
                 try { i.Pos = v.GetPos(id); } catch (COMException) { continue; }
+                if (KeepImages && i.Image == null) try { LoadImage(i, v.Pidl(id)); } catch (Exception) { }
                 list.Add(i);
             }
             Icons = list;
@@ -87,8 +91,17 @@ namespace BureauNet
                 }
             }
             i.AutoCategory = Categories.Classify(i);
-            try { LoadImage(i, v.Pidl(id)); } catch (Exception) { }
             return i;
+        }
+
+        // Le tri par couleur a besoin des images, mais seulement le temps de les analyser
+        void ReadColors(DesktopView v)
+        {
+            foreach (var i in Icons.Where(i => !i.Colored && v.Has(i.Id)))
+            {
+                try { LoadImage(i, v.Pidl(i.Id)); } catch (Exception) { }
+                if (!KeepImages) i.Image = null;
+            }
         }
 
         static IImageList imageList;
@@ -102,7 +115,7 @@ namespace BureauNet
             try
             {
                 var src = Imaging.CreateBitmapSourceFromHIcon(h, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                src.Freeze(); i.Image = src;
+                src.Freeze(); i.Image = src; i.Colored = true;
                 var px = new byte[src.PixelWidth * src.PixelHeight * 4];
                 src.CopyPixels(px, src.PixelWidth * 4, 0);
                 double sx = 0, sy = 0, sat = 0, lum = 0, n = 0;
@@ -182,6 +195,7 @@ namespace BureauNet
                     int size = mode == "shape" ? Cfg.ShapeIconSize : Cfg.TidyIconSize;
                     if (size > 0 && size != v.IconSize) { v.IconSize = size; await Task.Delay(250); }
                     Scan(v);
+                    if ((mode == "shape" ? Cfg.ShapeSort : Cfg.SortBy) == "color") ReadColors(v);
                     var res = Compute(mode);
                     await Animate(v, res.Pos, animate);
                     Cfg.Zones = res.Zones; Cfg.LastMode = mode; Cfg.Save();
