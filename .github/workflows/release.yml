@@ -1,0 +1,27 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: |
+          .\build.ps1
+          $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD\dist\BureauNet.exe").Version.ToString(3)
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, version $version" }
+      - name: Publish
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME dist/BureauNet-Setup.exe dist/BureauNet.exe dist/SHA256SUMS.txt --verify-tag --generate-notes
+          if ($LASTEXITCODE -ne 0) { exit 1 }
