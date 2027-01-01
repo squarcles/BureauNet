@@ -409,6 +409,7 @@ namespace BureauNet
             { "Position horizontale du motif", "Horizontal shape position" },
             { "Position verticale du motif", "Vertical shape position" },
             { "Recentrer", "Center" },
+            { "L'icône à côté de l'horloge n'a pas pu démarrer.", "The icon next to the clock could not start." },
         };
     }
 }

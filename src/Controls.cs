@@ -186,6 +186,22 @@ namespace BureauNet
         double Scale { get { return Math.Min(ActualWidth / screen.Width, ActualHeight / screen.Height); } }
         Rect Frame { get { double s = Scale, w = screen.Width * s, h = screen.Height * s; return new Rect((ActualWidth - w) / 2, (ActualHeight - h) / 2, w, h); } }
 
+        public static void DrawZone(DrawingContext dc, Rect r, Zone z, double scale, double dpi)
+        {
+            if (r.Width < 3 || r.Height < 3) return;
+            var c = (Color)ColorConverter.ConvertFromString(z.Color);
+            r.Inflate(-0.5, -0.5);
+            double rad = Math.Max(2, 8 * scale), bar = 28 * scale;
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(26, 160, 160, 160)), new Pen(new SolidColorBrush(Color.FromArgb(150, c.R, c.G, c.B)), Math.Max(0.6, scale)), r, rad, rad);
+            dc.PushClip(new RectangleGeometry(r, rad, rad));
+            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(205, c.R, c.G, c.B)), null, new Rect(r.X, r.Y, r.Width, bar));
+            dc.Pop();
+            if (bar < 9) return;
+            var t = new FormattedText(L.T(z.Title), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 13 * scale, Brushes.White, dpi);
+            t.MaxTextWidth = Math.Max(1, r.Width - 16 * scale); t.MaxLineCount = 1; t.Trimming = TextTrimming.CharacterEllipsis;
+            dc.DrawText(t, new Point(r.X + 10 * scale, r.Y + (bar - t.Height) / 2));
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             var r = Frame; double s = Scale;
@@ -198,7 +214,7 @@ namespace BureauNet
                 double k = Math.Max(r.Width / wallpaper.Width, r.Height / wallpaper.Height), w = wallpaper.Width * k, h = wallpaper.Height * k;
                 dc.DrawImage(wallpaper, new Rect(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h));
             }
-            foreach (var z in zones) FramesWindow.DrawZone(dc, new Rect(r.X + (z.X - screen.X) * s, r.Y + (z.Y - screen.Y) * s, z.W * s, z.H * s), z, s, 1);
+            foreach (var z in zones) DrawZone(dc, new Rect(r.X + (z.X - screen.X) * s, r.Y + (z.Y - screen.Y) * s, z.W * s, z.H * s), z, s, 1);
             double isz = Math.Max(4, size * s);
             var cur = Current();
             foreach (var i in icons)
@@ -311,55 +327,6 @@ namespace BureauNet
         }
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { grab = null; Up(); ReleaseMouseCapture(); }
         protected override void OnLostMouseCapture(MouseEventArgs e) { grab = null; Up(); }
-    }
-
-    /// <summary>Cadres affichés sur le bureau : au-dessus du fond d'écran, sous toutes les fenêtres, et transparents aux clics.</summary>
-    public class FramesWindow : Window
-    {
-        readonly List<Zone> zones; readonly Rect px;
-
-        public FramesWindow(List<Zone> z, POINT origin)
-        {
-            zones = z;
-            double x0 = z.Min(q => q.X), y0 = z.Min(q => q.Y), x1 = z.Max(q => q.X + q.W), y1 = z.Max(q => q.Y + q.H);
-            px = new Rect(x0, y0, x1 - x0, y1 - y0);
-            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
-            ShowInTaskbar = false; ShowActivated = false; Focusable = false; IsHitTestVisible = false; Title = "Cadres Bureau Net";
-            WindowStartupLocation = WindowStartupLocation.Manual; Left = x0 + origin.X; Top = y0 + origin.Y; Width = 10; Height = 10;
-            SourceInitialized += delegate
-            {
-                var h = new WindowInteropHelper(this).Handle;
-                long ex = Native.GetWindowLongPtr(h, -20).ToInt64();
-                Native.SetWindowLongPtr(h, -20, new IntPtr(ex | 0x20 | 0x80 | 0x08000000)); // TRANSPARENT, TOOLWINDOW, NOACTIVATE
-                Native.SetWindowLongPtr(h, -8, Native.FindWindow("Progman", null));         // reste visible avec « Afficher le bureau »
-                Place(h, origin);
-            };
-            Loaded += delegate { Place(new WindowInteropHelper(this).Handle, origin); InvalidateVisual(); };
-        }
-
-        void Place(IntPtr h, POINT o) { Native.SetWindowPos(h, new IntPtr(1), (int)px.X + o.X, (int)px.Y + o.Y, (int)px.Width, (int)px.Height, 0x10); }
-
-        protected override void OnRender(DrawingContext dc)
-        {
-            double s = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            foreach (var z in zones) DrawZone(dc, new Rect((z.X - px.X) / s, (z.Y - px.Y) / s, z.W / s, z.H / s), z, 1 / s, s);
-        }
-
-        public static void DrawZone(DrawingContext dc, Rect r, Zone z, double scale, double dpi)
-        {
-            if (r.Width < 3 || r.Height < 3) return;
-            var c = (Color)ColorConverter.ConvertFromString(z.Color);
-            r.Inflate(-0.5, -0.5);
-            double rad = Math.Max(2, 8 * scale), bar = 28 * scale;
-            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(26, 160, 160, 160)), new Pen(new SolidColorBrush(Color.FromArgb(150, c.R, c.G, c.B)), Math.Max(0.6, scale)), r, rad, rad);
-            dc.PushClip(new RectangleGeometry(r, rad, rad));
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(205, c.R, c.G, c.B)), null, new Rect(r.X, r.Y, r.Width, bar));
-            dc.Pop();
-            if (bar < 9) return;
-            var t = new FormattedText(L.T(z.Title), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 13 * scale, Brushes.White, dpi);
-            t.MaxTextWidth = Math.Max(1, r.Width - 16 * scale); t.MaxLineCount = 1; t.Trimming = TextTrimming.CharacterEllipsis;
-            dc.DrawText(t, new Point(r.X + 10 * scale, r.Y + (bar - t.Height) / 2));
-        }
     }
 
     static class Theme

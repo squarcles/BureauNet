@@ -15,7 +15,6 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 
 namespace BureauNet
 {
@@ -42,10 +41,9 @@ namespace BureauNet
         readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         bool Shown { get { return W != null && W.IsVisible; } }
         public readonly Engine E; public readonly Config C;
-        bool loading, loaded, quitting; FramesWindow frames; Forms.NotifyIcon tray; IntPtr hwnd;
-        readonly DispatcherTimer toastTimer = new DispatcherTimer(), previewTimer = new DispatcherTimer(), newTimer = new DispatcherTimer(), screenTimer = new DispatcherTimer(), clock = new DispatcherTimer(), namesTimer = new DispatcherTimer(), updateTimer = new DispatcherTimer();
+        bool loading, loaded, quitting; int pending;
+        readonly DispatcherTimer toastTimer = new DispatcherTimer(), previewTimer = new DispatcherTimer(), namesTimer = new DispatcherTimer();
         Action toastClick; TaskCompletionSource<bool> dialog;
-        readonly List<FileSystemWatcher> watchers = new List<FileSystemWatcher>();
         HashSet<string> known = new HashSet<string>();
         string page = "Home";
         static readonly string[] PageNames = { "Home", "Tidy", "Shape", "Icons", "Clean", "Saved", "Auto", "Settings" };
@@ -59,8 +57,8 @@ namespace BureauNet
         public MainUi(Config c)
         {
             C = c; E = new Engine(c);
-            var src = new HwndSource(new HwndSourceParameters("BureauNet") { ParentWindow = new IntPtr(-3) }); // reçoit les raccourcis clavier, jamais affichée
-            src.AddHook(Hook); hwnd = src.Handle; keys = src;
+            var src = new HwndSource(new HwndSourceParameters(Background.AppWindow) { ParentWindow = new IntPtr(-3) }); // reçoit les actions demandées par l'arrière-plan, jamais affichée
+            src.AddHook(Hook); inbox = src;
             RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly; // la carte graphique n'est utile que fenêtre ouverte
         }
 
@@ -84,45 +82,19 @@ namespace BureauNet
             F<RadioButton>("NavHome").IsChecked = true;
             if (loaded) { FillScreens(); RefreshAll(); }
         }
-        readonly HwndSource keys; IntPtr owner;
+        readonly HwndSource inbox; IntPtr owner;
 
-        // ----- Démarrage, zone de notification, arrière-plan -----
+        // ----- Démarrage et actions demandées par l'arrière-plan -----
 
-        public void Start(bool inTray, bool resumed)
+        /// <summary>Exécute une action, puis se ferme si aucune fenêtre n'est ouverte : seul BureauNetTray.exe reste.</summary>
+        public void Start(string command)
         {
             Shapes.Load(C.Customs);
-            tray = new Forms.NotifyIcon { Text = "Bureau Net", Icon = System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location), Visible = true };
-            var m = new Forms.ContextMenuStrip();
-            m.Items.Add(L.T("Ouvrir Bureau Net"), null, delegate { ShowWindow(); });
-            m.Items.Add(new Forms.ToolStripSeparator());
-            m.Items.Add(L.T("Ranger maintenant"), null, delegate { Run(() => Tidy(C.LastMode)); });
-            m.Items.Add(L.T("Annuler la dernière action"), null, delegate { Run(Undo); });
-            m.Items.Add(L.T("Masquer ou afficher les icônes"), null, delegate { Try(ToggleIcons); });
-            m.Items.Add(L.T("Masquer ou afficher les noms"), null, delegate { Try(ToggleNames); });
-            m.Items.Add(new Forms.ToolStripSeparator());
-            m.Items.Add(L.T("Quitter"), null, delegate { Quit(); });
-            tray.ContextMenuStrip = m;
-            tray.MouseClick += (s, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
-
-            ApplyHotkeys(false);
-            foreach (var dir in new[] { Engine.UserDesktop, Engine.PublicDesktop })
-                try
-                {
-                    var fw = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName };
-                    FileSystemEventHandler h = delegate { ui.BeginInvoke(new Action(() => Restart(newTimer, 2500))); };
-                    fw.Created += h; fw.Deleted += h; fw.Renamed += delegate { ui.BeginInvoke(new Action(() => Restart(newTimer, 2500))); };
-                    fw.EnableRaisingEvents = true; watchers.Add(fw);
-                }
-                catch (Exception) { }
-            newTimer.Tick += delegate { newTimer.Stop(); Run(OnDesktopChanged); };
-            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += delegate { ui.BeginInvoke(new Action(() => Restart(screenTimer, 4000))); };
-            screenTimer.Tick += delegate { screenTimer.Stop(); Run(OnScreenChanged); };
-            Microsoft.Win32.SystemEvents.UserPreferenceChanged += delegate { ui.BeginInvoke(new Action(() => { if (W == null) return; Theme.Apply(W, C.Theme); DesktopPreview.LoadWallpaper(); if (loaded && Shown) Try(RefreshPage); })); };
-            clock.Interval = TimeSpan.FromMinutes(1);
-            clock.Tick += delegate { if (C.AutoMinutes > 0 && (DateTime.UtcNow - C.LastAuto.ToUniversalTime()).TotalMinutes >= C.AutoMinutes) Run(AutoTidy); };
             if (C.LastAuto.Year < 2000) C.LastAuto = DateTime.UtcNow;
-            clock.Start();
             if (C.NamesHiddenNow == null) C.NamesHiddenNow = C.LastMode == "shape" && C.ShapeHideNames && C.History.Count > 0;
+            Exception failed = null;
+            try { Background.Start(C); } catch (Exception e) { failed = e; }
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += delegate { ui.BeginInvoke(new Action(() => { if (W == null) return; Theme.Apply(W, C.Theme); DesktopPreview.LoadWallpaper(); if (loaded && Shown) Try(RefreshPage); })); };
             namesTimer.Interval = TimeSpan.FromMilliseconds(80);
             namesTimer.Tick += delegate
             {
@@ -130,30 +102,56 @@ namespace BureauNet
                 catch (Exception) { namesTimer.Interval = TimeSpan.FromSeconds(3); } // Explorateur en cours de redémarrage
             };
             namesTimer.Start();
-            try { Startup.Repair(); Installer.RecordVersion(); } catch (Exception) { }
-            Updater.CleanOld(AppPath);
-            updateTimer.Interval = TimeSpan.FromSeconds(inTray ? 60 : 15);
-            updateTimer.Tick += delegate { updateTimer.Interval = TimeSpan.FromHours(12); if (C.AutoUpdate) Run(AutoUpdate); };
-            updateTimer.Start();
+            if (command == "show" || command.StartsWith("boot"))
+            {
+                try { Startup.Repair(); Installer.RecordVersion(); } catch (Exception) { }
+                Updater.CleanOld(AppPath);
+            }
+            if (command == "show") ShowWindow();
+            if (failed != null) Fail(failed);
+            Accept(command);
+        }
 
-            if (!inTray) ShowWindow();
+        bool Accept(string command)
+        {
+            if (quitting) return false;
+            pending++;
             ui.BeginInvoke(new Action(() => Run(async () =>
             {
-                if (inTray && !resumed) await Task.Delay(8000); // laisse l'Explorateur finir de charger le bureau
-                FirstLoad(); await E.UpdateBlank();
-                if (inTray && !resumed && C.AutoStart) await AutoTidy();
-                if (inTray && resumed && !C.TrayHintShown)
-                {
-                    C.TrayHintShown = true; Save(); tray.ShowBalloonTip(5000, L.T("Bureau Net reste ouvert"), L.T("L'application est à côté de l'horloge. Clic droit sur l'icône pour quitter."), Forms.ToolTipIcon.Info);
-                }
+                try { await Execute(command); }
+                finally { if (--pending == 0 && W == null) Exit(); }
             })), DispatcherPriority.Background);
+            return true;
+        }
+
+        async Task Execute(string command)
+        {
+            if (command == "exit") { Exit(); return; }
+            if (command == "show") { ShowWindow(); if (!loaded) { FirstLoad(); await E.UpdateBlank(); } return; }
+            while (E.Busy) await Task.Delay(200);
+            switch (command)
+            {
+                case "tidy": await Tidy(C.LastMode); break;
+                case "undo": await Undo(); break;
+                case "names": ToggleNames(); break;
+                case "icons": if (loaded) { E.Scan(); if (Shown) RefreshPage(); } break;
+                case "changed": await OnDesktopChanged(); break;
+                case "screen": await OnScreenChanged(); break;
+                case "auto": await AutoTidy(); break;
+                case "update": await AutoUpdate(); break;
+                case "boot":
+                    if (!C.BlankNames && !C.AutoStart) break;
+                    await Task.Delay(8000); // laisse l'Explorateur finir de charger le bureau
+                    await E.UpdateBlank(); if (C.AutoStart) await AutoTidy();
+                    break;
+            }
         }
 
         /// <summary>Lit le bureau et remplit l'interface (utilisé aussi par les tests).</summary>
         public void FirstLoad()
         {
             E.Scan(); known = new HashSet<string>(E.Icons.Select(i => i.Id)); loaded = true;
-            FillScreens(); if (W != null) RefreshAll(); UpdateFrames();
+            FillScreens(); if (W != null) RefreshAll();
         }
 
         static void Restart(DispatcherTimer t, int ms) { t.Stop(); t.Interval = TimeSpan.FromMilliseconds(ms); t.Start(); }
@@ -166,43 +164,39 @@ namespace BureauNet
 
         void OnClosing(object s, CancelEventArgs e)
         {
-            if (quitting || tray == null) return;
+            if (quitting) return;
             if (!C.TrayOnClose) { Quit(); return; }
-            e.Cancel = true; W.Hide();
-            ui.BeginInvoke(new Action(() => Run(GoLight)));
+            e.Cancel = true; W.Hide(); Run(CloseWhenDone);
         }
 
-        // Une fenêtre fermée garde ses dizaines de Mo : on repart sur un processus neuf, sans fenêtre
-        async Task GoLight()
+        async Task CloseWhenDone()
         {
-            while (E.Busy || updating || dialog != null) await Task.Delay(300);
+            while (E.Busy || updating || dialog != null || pending > 0) await Task.Delay(200);
             if (Shown || quitting) return; // rouverte entre-temps
-            Save();
-            try { Updater.Relaunch(AppPath, true); } catch (Exception) { return; } // tant pis : on continue ainsi
-            Quit();
+            if (!C.TrayHintShown) { C.TrayHintShown = true; Save(); Background.Hint(); }
+            Exit();
         }
 
-        public void Quit()
+        /// <summary>Ferme cette application ; l'icône à côté de l'horloge reste.</summary>
+        public void Exit()
         {
-            quitting = true; Save(); UnregisterKeys();
-            if (tray != null) { tray.Visible = false; tray.Dispose(); }
-            CloseFrames(); keys.Dispose(); Application.Current.Shutdown();
+            if (quitting) return;
+            quitting = true; Save(); inbox.Dispose(); Application.Current.Shutdown();
         }
+        /// <summary>Ferme tout Bureau Net.</summary>
+        public void Quit() { Exit(); Background.Stop(); }
 
         async Task OnDesktopChanged()
         {
-            if (!loaded) return;
-            if (E.Busy) { Restart(newTimer, 1500); return; }
             await E.UpdateBlank(); E.Scan(); var now = new HashSet<string>(E.Icons.Select(i => i.Id));
-            bool changed = !now.SetEquals(known); known = now;
+            bool changed = !loaded || !now.SetEquals(known); known = now; // sans fenêtre, c'est l'arrière-plan qui a constaté le changement
             if (changed && C.AutoNew) await AutoTidy(); else if (Shown) RefreshPage();
         }
 
         async Task OnScreenChanged()
         {
-            if (!loaded) return;
             FillScreens(); E.Scan();
-            if (C.AutoScreen) await AutoTidy(); else UpdateFrames();
+            if (C.AutoScreen) await AutoTidy();
             if (Shown) RefreshPage();
         }
 
@@ -210,26 +204,12 @@ namespace BureauNet
 
         IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
         {
-            if (msg == 0x312)
-            {
-                handled = true; int id = w.ToInt32();
-                if (id == 1) Run(() => Tidy(C.LastMode)); else if (id == 2) Try(ToggleIcons); else if (id == 3) Run(Undo); else if (id == 4) Try(ToggleNames);
-            }
+            if (msg == Background.Message) { handled = true; int id = w.ToInt32(); if (id > 0 && id < Background.Commands.Length && Accept(Background.Commands[id])) return (IntPtr)1; }
             return IntPtr.Zero;
         }
-        void UnregisterKeys() { for (int i = 1; i <= 4; i++) Native.UnregisterHotKey(hwnd, i); }
-        void ApplyHotkeys(bool tell)
-        {
-            UnregisterKeys();
-            if (!C.Hotkeys) return;
-            bool ok = true; uint[] keys = { 0x52, 0x48, 0x5A, 0x4E };
-            for (int i = 0; i < 4; i++) ok &= Native.RegisterHotKey(hwnd, i + 1, 0x4003, keys[i]); // CTRL+ALT, sans répétition
-            if (!ok && tell) Toast(L.T("Un des raccourcis est déjà utilisé par un autre programme."), null, null);
-        }
-
         // ----- Erreurs, messages, dialogues -----
 
-        void Save() { try { C.Save(); } catch (Exception e) { Toast(L.T("Réglages non enregistrés : ") + e.Message, null, null); } }
+        void Save() { try { C.Save(); Background.Update(C); } catch (Exception e) { Toast(L.T("Réglages non enregistrés : ") + e.Message, null, null); } }
         void Try(Action a) { try { a(); } catch (Exception e) { Fail(e); } }
         async void Run(Func<Task> a) { try { await a(); } catch (Exception e) { Fail(e); } }
         void Fail(Exception e)
@@ -353,9 +333,9 @@ namespace BureauNet
             Check("AutoNew", () => C.AutoNew, v => C.AutoNew = v); Check("AutoStart", () => C.AutoStart, v => { C.AutoStart = v; if (v && !Startup.Enabled) { Startup.Enabled = true; LoadValues(); } });
             Check("AutoScreen", () => C.AutoScreen, v => C.AutoScreen = v); Combo("AutoMinutes", () => C.AutoMinutes.ToString(), v => { C.AutoMinutes = int.Parse(v); C.LastAuto = DateTime.UtcNow; });
             Check("AutoRun", () => Startup.Enabled, v => { Startup.Enabled = v; if (!v && C.AutoStart) { C.AutoStart = false; LoadValues(); } });
-            Check("AutoTray", () => C.TrayOnClose, v => C.TrayOnClose = v); Check("AutoKeys", () => C.Hotkeys, v => { C.Hotkeys = v; ApplyHotkeys(true); });
+            Check("AutoTray", () => C.TrayOnClose, v => C.TrayOnClose = v); Check("AutoKeys", () => C.Hotkeys, v => { C.Hotkeys = v; Save(); if (!Background.Sync()) Toast(L.T("Un des raccourcis est déjà utilisé par un autre programme."), null, null); });
 
-            Combo("SetLang", () => C.Language, v => { C.Language = v; Save(); Updater.Relaunch(AppPath, false); Quit(); });
+            Combo("SetLang", () => C.Language, v => { C.Language = v; Save(); Updater.Relaunch(AppPath, false); Exit(); });
             Combo("SetTheme", () => C.Theme, v => { C.Theme = v; Theme.Apply(W, v); }); Check("SetAnim", () => C.Animate, v => C.Animate = v);
             F<Button>("SetFolder").Click += delegate { Try(() => { Save(); System.Diagnostics.Process.Start("explorer.exe", "\"" + Config.Dir + "\""); }); };
             F<Button>("SetReset").Click += delegate { Run(Reset); }; F<Button>("SetQuit").Click += delegate { Quit(); };
@@ -369,7 +349,7 @@ namespace BureauNet
             var d = new Config();
             foreach (var p in typeof(Config).GetProperties().Where(p => p.CanWrite && !new[] { "Saved", "History", "Zones", "LastMoves", "TrayHintShown", "Language", "NamesHiddenNow", "HideNames", "BlankNames", "BlankAll", "BlankFiles", "SystemNames", "Customs" }.Contains(p.Name))) p.SetValue(C, p.GetValue(d, null), null);
             C.CategoryOrder = Categories.All.Select(c => c.Id).ToList();
-            E.RefreshCategories(); Theme.Apply(W, C.Theme); ApplyHotkeys(false); Save(); LoadValues(); RefreshAll(); Toast(L.T("Réglages réinitialisés."), null, null);
+            E.RefreshCategories(); Theme.Apply(W, C.Theme); Save(); LoadValues(); RefreshAll(); Toast(L.T("Réglages réinitialisés."), null, null);
         }
 
         // Nom lisible par les lecteurs d'écran : celui de la ligne de réglage
@@ -446,7 +426,7 @@ namespace BureauNet
         {
             if (W == null) return;
             loading = true;
-            var all = Forms.Screen.AllScreens;
+            var all = System.Windows.Forms.Screen.AllScreens;
             foreach (var n in new[] { "TidyScreen", "ShapeScreen" })
             {
                 var c = F<ComboBox>(n); c.Items.Clear();
@@ -761,7 +741,7 @@ namespace BureauNet
             AfterChange(); Toast(L.T("Le bureau est revenu comme avant."), null, null);
         }
         void Done(string text) { Toast(text, L.T("Annuler"), () => Run(Undo)); }
-        void AfterChange() { known = new HashSet<string>(E.Icons.Select(i => i.Id)); UpdateFrames(); LoadValues(); Save(); if (Shown) RefreshPage(); }
+        void AfterChange() { known = new HashSet<string>(E.Icons.Select(i => i.Id)); LoadValues(); Save(); if (Shown) RefreshPage(); }
         void CheckAsync(string name, Func<bool> get, Func<bool, Task> set)
         {
             var c = F<CheckBox>(name); loaders.Add(() => c.IsChecked = get());
@@ -790,7 +770,7 @@ namespace BureauNet
             if (!await Ask(hide ? L.T("Retirer la flèche des raccourcis ?") : L.T("Remettre la flèche des raccourcis ?"),
                 L.T("Windows va demander une autorisation d'administrateur, car ce réglage concerne tous les utilisateurs du PC.\n\nL'Explorateur redémarre ensuite : l'écran clignote un instant et vos fenêtres de dossiers ouvertes se ferment."), hide ? L.T("Retirer la flèche") : L.T("Remettre la flèche"), null)) return;
             if (!await Elevated.Run(hide ? "arrow-hide" : "arrow-show")) { Toast(L.T("Rien n'a changé : l'autorisation a été refusée."), null, null); return; }
-            CloseFrames(); await E.RestartExplorer(); AfterChange();
+            await E.RestartExplorer(); AfterChange();
             Toast(hide ? L.T("Flèche retirée.") : L.T("Flèche remise."), null, null);
         }
 
@@ -833,7 +813,7 @@ namespace BureauNet
             {
                 await Updater.Install(ready, AppPath);
                 while (E.Busy) await Task.Delay(200);
-                Updater.Relaunch(AppPath, !Shown); Quit();
+                Updater.Relaunch(AppPath, !Shown); Exit();
             }
             catch (Exception e) { ready = null; b.Content = L.T("Rechercher"); UpdateText(e.Message); throw; }
             finally { updating = false; b.IsEnabled = true; }
@@ -846,14 +826,7 @@ namespace BureauNet
             if (hide) Toast(L.T("Noms masqués. Ils le restent tant que Bureau Net est ouvert, même à côté de l'horloge."), null, null);
             else Toast(L.T("Noms affichés. S'ils se chevauchent, rangez le bureau."), L.T("Ranger"), () => Run(() => Tidy("tidy")));
         }
-        void ToggleIcons() { E.ToggleVisible(); UpdateFrames(); if (Shown && loaded) RefreshPage(); }
+        void ToggleIcons() { E.ToggleVisible(); if (Shown && loaded) RefreshPage(); }
 
-        void CloseFrames() { if (frames != null) { try { frames.Close(); } catch (Exception) { } frames = null; } }
-        void UpdateFrames()
-        {
-            CloseFrames();
-            if (C.Zones.Count == 0 || !E.IconsVisible || tray == null) return;
-            frames = new FramesWindow(C.Zones, E.Origin); frames.Show();
-        }
     }
 }

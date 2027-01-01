@@ -16,7 +16,7 @@ Requires 64-bit Windows 10 or 11. `BureauNet.exe` is the portable version.
 .\build.ps1
 ```
 
-No dependencies: the script uses the C# compiler included with Windows.
+Requires the C++ tools from [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/).
 
 ## License
 

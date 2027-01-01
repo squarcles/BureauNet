@@ -21,8 +21,7 @@ namespace BureauNet
         /// <summary>Demande à l'application ouverte de se fermer proprement.</summary>
         public static void CloseRunning()
         {
-            EventWaitHandle q; if (EventWaitHandle.TryOpenExisting(@"Local\BureauNet.Quit", out q)) using (q) q.Set();
-            for (int i = 0; i < 50; i++) { Mutex m; if (!Mutex.TryOpenExisting(@"Local\BureauNet.Instance", out m)) return; m.Dispose(); Thread.Sleep(100); }
+            Background.StopAll();
         }
 
         static void Shortcut(string path)
@@ -86,6 +85,7 @@ namespace BureauNet
             // Un programme ouvert ne peut pas se supprimer lui-même : on le déplace d'abord dans le dossier temporaire
             if (File.Exists(Exe)) File.Move(Exe, Path.Combine(Path.GetTempPath(), "BureauNet-" + Guid.NewGuid().ToString("N") + ".tmp"));
             foreach (var f in Directory.Exists(Dir) ? Directory.GetFiles(Dir, "BureauNet.exe*") : new string[0]) try { File.Delete(f); } catch (Exception) { }
+            Background.Remove();
             if (Directory.Exists(Dir) && !Directory.EnumerateFileSystemEntries(Dir).Any()) Directory.Delete(Dir);
             if (!silent) MessageBox.Show(L.T("Bureau Net est désinstallé."), "Bureau Net", MessageBoxButton.OK, MessageBoxImage.Information);
         }

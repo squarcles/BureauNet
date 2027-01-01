@@ -1,4 +1,4 @@
-﻿# Compile Bureau Net avec le compilateur C# livré avec Windows (aucune installation nécessaire).
+﻿# Compile Bureau Net. C# : compilateur livré avec Windows. C++ : Visual Studio ou ses Build Tools.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force dist | Out-Null
@@ -39,10 +39,23 @@ if (Test-Path dist/BureauNet.exe) {
     try { Remove-Item dist/BureauNet.exe -ErrorAction Stop } catch { Rename-Item dist/BureauNet.exe "BureauNet.ancien-$(Get-Date -Format HHmmss).exe" }
 }
 
+# Programme d'arrière-plan, embarqué dans l'application
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = if (Test-Path $vswhere) { & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath }
+if (-not $vs) { throw 'Visual Studio Build Tools (C++) est nécessaire : https://visualstudio.microsoft.com/downloads/' }
+$version = [regex]::Match((Get-Content src\Program.cs -Raw), 'AssemblyVersion\("([\d.]+)"\)').Groups[1].Value
+New-Item -ItemType Directory -Force dist\obj | Out-Null
+$cmd = "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul && cd tray && rc /nologo /dVERSION_COMMAS=$($version.Replace('.', ',')) /fo ..\dist\obj\tray.res tray.rc && " +
+    'cl /nologo /utf-8 /std:c++17 /O1 /GL /MT /W4 /DUNICODE tray.cpp /Fo..\dist\obj\ /Fe..\dist\obj\BureauNetTray.exe ..\dist\obj\tray.res ' +
+    '/link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTUAC:NO /MANIFESTINPUT:..\src\app.manifest user32.lib gdi32.lib shell32.lib ole32.lib oleaut32.lib shlwapi.lib uuid.lib'
+[IO.File]::WriteAllText("$PSScriptRoot\dist\obj\build.cmd", "@$cmd`r`n")
+& "$env:ComSpec" /c dist\obj\build.cmd
+if ($LASTEXITCODE -ne 0) { throw "La compilation de l'arrière-plan a échoué." }
+
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 & "$fw\csc.exe" /nologo /codepage:65001 /optimize+ /nowarn:0649,0169 /target:winexe /platform:x64 "/lib:$fw\WPF" `
     /r:PresentationCore.dll,PresentationFramework.dll,WindowsBase.dll,System.Xaml.dll,System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll `
-    /win32icon:src\app.ico /win32manifest:src\app.manifest "/resource:src\ui.xaml,ui.xaml" /out:dist\BureauNet.exe src\*.cs
+    /win32icon:src\app.ico /win32manifest:src\app.manifest "/resource:src\ui.xaml,ui.xaml" "/resource:dist\obj\BureauNetTray.exe,BureauNetTray.exe" /out:dist\BureauNet.exe src\*.cs
 if ($LASTEXITCODE -ne 0) { throw 'La compilation a échoué.' }
 
 # Installateur : mêmes sources, avec l'application embarquée
