@@ -1,23 +1,23 @@
 # Bureau Net
 
-Range les icônes du bureau Windows : par type, par nom, par couleur ou en motifs.
+Organize your Windows desktop icons by type, name or color, or arrange them into shapes.
 
 ![Bureau Net](docs/capture.png)
 
 ## Installation
 
-Téléchargez `BureauNet-Setup.exe` depuis la [dernière version](https://github.com/squarcles/BureauNet/releases/latest).
+Download `BureauNet-Setup.exe` from the [latest release](https://github.com/squarcles/BureauNet/releases/latest).
 
-Windows 10 ou 11, 64 bits. `BureauNet.exe` est la version portable.
+Requires 64-bit Windows 10 or 11. `BureauNet.exe` is the portable version.
 
-## Compilation
+## Building
 
 ```powershell
 .\build.ps1
 ```
 
-Aucune dépendance : le script utilise le compilateur C# fourni avec Windows.
+No dependencies: the script uses the C# compiler included with Windows.
 
-## Licence
+## License
 
 [MIT](LICENSE)
