@@ -45,6 +45,14 @@ namespace BureauNet
         public Snapshot() { Icons = new Dictionary<string, int[]>(); Zones = new List<Zone>(); Screen = new int[4]; }
     }
 
+    /// <summary>Motif dessiné par l'utilisateur. Points centrés sur l'écran, l'unité est la hauteur de l'écran.</summary>
+    public class CustomShape
+    {
+        public string Id { get; set; } public string Name { get; set; } public double Aspect { get; set; }
+        public List<List<double[]>> Strokes { get; set; }
+        public CustomShape() { Strokes = new List<List<double[]>>(); Aspect = 16 / 9.0; }
+    }
+
     public class MoveRecord { public string From { get; set; } public string To { get; set; } }
 
     public class Config
@@ -62,6 +70,8 @@ namespace BureauNet
         public string ShapeText { get; set; }
         public double ShapeSize { get; set; }
         public double ShapeRotation { get; set; }
+        public double ShapeX { get; set; }         // décalage, en fraction de la largeur et de la hauteur de l'écran
+        public double ShapeY { get; set; }
         public int ShapeMax { get; set; }          // 0 = toutes
         public string ShapeSort { get; set; }
         public int ShapeIconSize { get; set; }
@@ -72,7 +82,8 @@ namespace BureauNet
         public List<MoveRecord> BlankFiles { get; set; } // archive : From = vrai nom, To = nom invisible
         public Dictionary<string, string> SystemNames { get; set; } // vrais noms de la Corbeille, de Ce PC…
         public bool? NamesHiddenNow { get; set; }  // ce que le bureau doit afficher en ce moment (un motif peut masquer les noms)
-        public List<List<double[]>> Drawing { get; set; }
+        public List<List<double[]>> Drawing { get; set; } // dessin unique des versions 1.0 et 1.1
+        public List<CustomShape> Customs { get; set; }
         // Commun
         public string Screen { get; set; }
         public string LastMode { get; set; }       // tidy, shape
@@ -100,7 +111,7 @@ namespace BureauNet
         public Config()
         {
             Presentation = "groups"; Side = "left"; SortBy = "name"; Spacing = 1; CategoryOrder = new List<string>();
-            Shape = "heart"; ShapeText = "SALUT"; ShapeSize = 0.9; ShapeSort = "color"; ShapeHideNames = true; Drawing = new List<List<double[]>>();
+            Shape = "heart"; ShapeText = "SALUT"; ShapeSize = 0.9; ShapeSort = "color"; ShapeHideNames = true; Drawing = new List<List<double[]>>(); Customs = new List<CustomShape>();
             Screen = ""; LastMode = "tidy"; Animate = true; AutoUpdate = true;
             Overrides = new Dictionary<string, string>(); Locked = new List<string>(); SystemNames = new Dictionary<string, string>(); BlankFiles = new List<MoveRecord>();
             Hotkeys = true; TrayOnClose = true; Theme = "system"; Language = "system"; FileTarget = "folders";
@@ -128,6 +139,13 @@ namespace BureauNet
             foreach (var p in typeof(Config).GetProperties())
                 if (p.CanWrite && p.GetValue(c, null) == null) p.SetValue(c, p.GetValue(def, null), null);
             foreach (var cat in Categories.All) if (!c.CategoryOrder.Contains(cat.Id)) c.CategoryOrder.Add(cat.Id);
+            if (c.Drawing.Any(s => s.Count > 0))
+            {
+                var all = c.Drawing.SelectMany(s => s).ToList(); double x = (all.Min(p => p[0]) + all.Max(p => p[0])) / 2, y = (all.Min(p => p[1]) + all.Max(p => p[1])) / 2;
+                var old = new CustomShape { Id = "custom:" + Guid.NewGuid().ToString("N"), Name = L.T("Mon dessin"), Strokes = c.Drawing.Where(s => s.Count > 0).Select(s => s.Select(p => new[] { p[0] - x, p[1] - y }).ToList()).ToList() };
+                c.Customs.Add(old); if (c.Shape == "draw") c.Shape = old.Id; c.Drawing.Clear();
+            }
+            if (c.Shape == "draw") c.Shape = "heart";
             c.CategoryOrder.RemoveAll(id => Categories.All.All(x => x.Id != id));
             return c;
         }

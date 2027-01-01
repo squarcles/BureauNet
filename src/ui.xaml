@@ -229,12 +229,20 @@
           <l:DesktopPreview x:Name="ShapePreview" Height="230"/>
           <StackPanel Grid.Column="1" Margin="24,0,20,0" VerticalAlignment="Center">
             <TextBlock x:Name="ShapeTitle" FontSize="18" FontWeight="SemiBold"/><TextBlock x:Name="ShapeNote" Style="{StaticResource Sub}" Margin="0,4,0,0"/>
-            <StackPanel Orientation="Horizontal" Margin="0,16,0,0"><Button x:Name="ShapeApply" Style="{StaticResource AccentBtn}" Content="Appliquer" Width="120" Height="36"/><Button x:Name="ShapeRandom" Content="Au hasard" Height="36" Margin="8,0,0,0"/></StackPanel>
-            <Button x:Name="ShapeClear" Content="Effacer le dessin" HorizontalAlignment="Left" Margin="0,8,0,0"/></StackPanel></Grid>
+            <StackPanel Orientation="Horizontal" Margin="0,16,0,0"><Button x:Name="ShapeApply" Style="{StaticResource AccentBtn}" Content="Appliquer" Width="120" Height="36"/><Button x:Name="ShapeRandom" Content="Au hasard" Height="36" Margin="8,0,0,0"/><Button x:Name="ShapeCenter" Content="Recentrer" Height="36" Margin="8,0,0,0"/></StackPanel>
+            <StackPanel x:Name="ShapeMine" Orientation="Horizontal" Margin="0,8,0,0"><Button x:Name="ShapeEdit" Content="Modifier"/><Button x:Name="ShapeDelete" Content="Supprimer" Margin="8,0,0,0"/></StackPanel></StackPanel></Grid>
         <ScrollViewer Grid.Row="2" Style="{StaticResource Page}"><StackPanel>
+          <l:SettingRow Glyph="&#xE70F;" Title="Dessiner un motif" Description="Crayon, lignes, rectangles et ovales, en autant de traits que vous voulez"><Button x:Name="ShapeNew" Content="Nouveau dessin"/></l:SettingRow>
+          <TextBlock x:Name="ShapeMineTitle" Style="{StaticResource H2}" Text="Mes motifs" Margin="1,14,0,8"/>
+          <ListBox x:Name="ShapeCustom" Style="{StaticResource PickList}" AutomationProperties.Name="Mes motifs"/>
+          <TextBlock Style="{StaticResource H2}" Text="Motifs" Margin="1,14,0,8"/>
           <ListBox x:Name="ShapeList" Style="{StaticResource PickList}" AutomationProperties.Name="Motif"/>
           <l:SettingRow x:Name="ShapeTextRow" Glyph="&#xE8D2;" Title="Mot à écrire" Description="Lettres et chiffres. Tapez &lt;3 pour un cœur. Plus le mot est court, plus il est lisible."><TextBox x:Name="ShapeText" Width="220" MaxLength="14"/></l:SettingRow>
           <l:SettingRow Glyph="&#xE740;" Title="Taille du motif"><StackPanel Orientation="Horizontal"><TextBlock x:Name="ShapeSizeText" Width="52" VerticalAlignment="Center"/><Slider x:Name="ShapeSize" Minimum="0.3" Maximum="1" LargeChange="0.1" SmallChange="0.05"/></StackPanel></l:SettingRow>
+          <l:SettingRow Glyph="&#xE7C2;" Title="Position du motif" Description="Pour le caler sur votre fond d'écran. Vous pouvez aussi faire glisser le motif dans l'aperçu."><StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,4"><TextBlock Text="Horizontale" Width="86" VerticalAlignment="Center"/><TextBlock x:Name="ShapeXText" Width="52" VerticalAlignment="Center"/><Slider x:Name="ShapeX" Minimum="-0.5" Maximum="0.5" LargeChange="0.05" SmallChange="0.002" AutomationProperties.Name="Position horizontale du motif"/></StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8"><TextBlock Text="Verticale" Width="86" VerticalAlignment="Center"/><TextBlock x:Name="ShapeYText" Width="52" VerticalAlignment="Center"/><Slider x:Name="ShapeY" Minimum="-0.5" Maximum="0.5" LargeChange="0.05" SmallChange="0.002" AutomationProperties.Name="Position verticale du motif"/></StackPanel>
+          </StackPanel></l:SettingRow>
           <l:SettingRow x:Name="ShapeRotRow" Glyph="&#xE7AD;" Title="Rotation"><StackPanel Orientation="Horizontal"><TextBlock x:Name="ShapeRotText" Width="52" VerticalAlignment="Center"/><Slider x:Name="ShapeRot" Minimum="0" Maximum="360" LargeChange="15" SmallChange="5" TickFrequency="5" IsSnapToTickEnabled="True"/></StackPanel></l:SettingRow>
           <l:SettingRow Glyph="&#xE71D;" Title="Icônes dans le motif" Description="Les autres sont alignées sur le côté"><StackPanel Orientation="Horizontal"><TextBlock x:Name="ShapeMaxText" Width="62" VerticalAlignment="Center"/><Slider x:Name="ShapeMax" Minimum="3" Maximum="50" LargeChange="5" SmallChange="1" TickFrequency="1" IsSnapToTickEnabled="True"/></StackPanel></l:SettingRow>
           <l:SettingRow Glyph="&#xE8AC;" Title="Masquer le nom des icônes" Description="Motif plus net. Pour les masquer tout le temps : Paramètres."><CheckBox x:Name="ShapeHide" Style="{StaticResource Switch}"/></l:SettingRow>
@@ -286,6 +294,27 @@
         <l:SettingRow Glyph="&#xE7E8;" Title="Quitter complètement" Description="Arrête aussi les cadres, les raccourcis clavier et les rangements automatiques"><Button x:Name="SetQuit" Content="Quitter"/></l:SettingRow>
         <TextBlock x:Name="VersionText" Style="{StaticResource Sub}" Margin="1,16,0,0"/>
       </StackPanel></ScrollViewer>
+    </Grid></Grid>
+
+    <Grid x:Name="DrawPage" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource Bg}"><Grid Margin="28,20,28,24">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock Style="{StaticResource H1}" Text="Dessiner un motif" Margin="0,0,0,12"/>
+      <DockPanel Grid.Row="1" Margin="0,0,0,8" LastChildFill="False">
+        <ListBox x:Name="DrawTools" Style="{StaticResource PickList}" AutomationProperties.Name="Outil">
+          <ListBoxItem Tag="pen"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE70F;" Margin="0,0,8,0"/><TextBlock Text="Crayon"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="line"><StackPanel Orientation="Horizontal"><Path Data="M1,13 L13,1" Stroke="{DynamicResource Text}" StrokeThickness="1.6" Width="14" Height="14" Margin="0,0,8,0"/><TextBlock Text="Ligne"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="rect"><StackPanel Orientation="Horizontal"><Rectangle Stroke="{DynamicResource Text}" StrokeThickness="1.5" Width="16" Height="12" Margin="0,0,8,0"/><TextBlock Text="Rectangle"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="oval"><StackPanel Orientation="Horizontal"><Ellipse Stroke="{DynamicResource Text}" StrokeThickness="1.5" Width="16" Height="13" Margin="0,0,8,0"/><TextBlock Text="Ovale"/></StackPanel></ListBoxItem>
+          <ListBoxItem Tag="erase"><StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE75C;" Margin="0,0,8,0"/><TextBlock Text="Gomme"/></StackPanel></ListBoxItem>
+        </ListBox>
+        <Button x:Name="DrawClear" DockPanel.Dock="Right" Content="Tout effacer" Height="36" VerticalAlignment="Top"/>
+        <Button x:Name="DrawUndo" DockPanel.Dock="Right" Content="Annuler le trait" Height="36" VerticalAlignment="Top" Margin="0,0,8,0"/>
+      </DockPanel>
+      <l:DesktopPreview x:Name="DrawCanvas" Grid.Row="2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Grid Grid.Row="3" Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBox x:Name="DrawName" Tag="Nom du motif" MaxLength="24" Height="36" AutomationProperties.Name="Nom du motif"/>
+        <TextBlock x:Name="DrawNote" Grid.Column="1" Style="{StaticResource Sub}" Margin="16,0" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal"><Button x:Name="DrawSave" Style="{StaticResource AccentBtn}" Content="Enregistrer" Width="130" Height="36"/><Button x:Name="DrawCancel" Content="Annuler " Width="110" Height="36" Margin="8,0,0,0"/></StackPanel></Grid>
     </Grid></Grid>
 
     <Border x:Name="Toast" Grid.Column="1" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,22" Background="{DynamicResource Popup}" BorderBrush="{DynamicResource CtlStroke}" BorderThickness="1" CornerRadius="7" Padding="16,9,10,9" AutomationProperties.LiveSetting="Polite">

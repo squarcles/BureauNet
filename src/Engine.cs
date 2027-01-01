@@ -123,6 +123,14 @@ namespace BureauNet
             finally { Native.DestroyIcon(h); }
         }
 
+        /// <summary>Surface occupée à l'écran par chaque icône, avec son nom s'il est affiché.</summary>
+        public List<Int32Rect> IconRects()
+        {
+            if (!IconsVisible) return new List<Int32Rect>();
+            return Icons.Select(i => NamesHidden || IsRecorded(i.Id) ? new Int32Rect(i.Pos.X - 2, i.Pos.Y - 2, IconSize + 4, IconSize + 4)
+                : new Int32Rect(i.Pos.X - (Spacing.X - IconSize) / 2 + 1, i.Pos.Y - 1, Spacing.X - 2, Spacing.Y - 2)).ToList();
+        }
+
         // ----- Écrans et calculs -----
 
         public Forms.Screen CurrentScreen
@@ -148,9 +156,9 @@ namespace BureauNet
 
         public LayoutResult Compute(string mode)
         {
-            var area = Area(CurrentScreen);
+            var area = Area(CurrentScreen); var b = CurrentScreen.Bounds;
             return mode == "shape"
-                ? Layout.Shape(Icons, Cfg, area, MetricsFor(Cfg.ShapeIconSize, Cfg.ShapeHideNames || Cfg.HideNames || Cfg.BlankNames))
+                ? Layout.Shape(Icons, Cfg, area, MetricsFor(Cfg.ShapeIconSize, Cfg.ShapeHideNames || Cfg.HideNames || Cfg.BlankNames), new Rect(b.X - Origin.X, b.Y - Origin.Y, b.Width, b.Height))
                 : Layout.Tidy(Icons, Cfg, area, MetricsFor(Cfg.TidyIconSize, Cfg.HideNames || Cfg.BlankNames));
         }
 

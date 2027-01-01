@@ -176,7 +176,9 @@ namespace BureauNet
 
         // ================= MOTIFS =================
 
-        public static LayoutResult Shape(List<DeskIcon> all, Config c, Rect area, Metrics m)
+        public static LayoutResult Shape(List<DeskIcon> all, Config c, Rect area, Metrics m) { return Shape(all, c, area, m, area); }
+
+        public static LayoutResult Shape(List<DeskIcon> all, Config c, Rect area, Metrics m, Rect screen)
         {
             var res = new LayoutResult();
             var icons = Sort(all.Where(i => !i.Locked), c.ShapeSort, false, c.CategoryOrder);
@@ -184,6 +186,7 @@ namespace BureauNet
             int want = c.ShapeMax > 0 ? Math.Min(c.ShapeMax, icons.Count) : icons.Count;
             var shape = Shapes.Get(c.Shape);
             int rows = Math.Max(1, (int)(area.Height / m.Ch));
+            if (shape.Aspect > 0) { Custom(shape, icons, want, c, area, screen, m, res); return res; }
             List<Point> pts = null; int extra = icons.Count - want; Rect zone = area;
             for (int pass = 0; pass < 6; pass++)
             {
@@ -197,7 +200,13 @@ namespace BureauNet
                 if (left <= extra) break;
                 extra = left;
             }
-            var cx = zone.X + zone.Width / 2; var cy = zone.Y + zone.Height / 2;
+            double cx = screen.X + screen.Width * (0.5 + c.ShapeX), cy = screen.Y + screen.Height * (0.5 + c.ShapeY);
+            if (pts.Count > 0)
+            {
+                // Le motif entier reste à l'écran, sans recouvrir les icônes rangées à gauche
+                double l = pts.Min(p => p.X) - m.Cw / 2, r = pts.Max(p => p.X) + m.Cw / 2, t = pts.Min(p => p.Y) - m.Ch / 2, b = pts.Max(p => p.Y) + m.Ch / 2;
+                cx = Math.Max(zone.X - l, Math.Min(zone.Right - r, cx)); cy = Math.Max(zone.Y - t, Math.Min(zone.Bottom - b, cy));
+            }
             int inShape = Math.Min(pts.Count, icons.Count);
             // En mode « certaines icônes », on choisit celles du motif régulièrement dans la liste triée
             for (int i = 0; i < inShape; i++)
@@ -208,11 +217,33 @@ namespace BureauNet
             for (int i = 0; i < rest.Count; i++)
                 res.Pos[rest[i].Id] = ToPos(area.X + (i / rows) * pitch, area.Y + (i % rows) * m.Ch, m);
             res.InShape = inShape;
-            if (inShape == 0) res.Note = shape.Id == "draw" ? L.T("Dessinez votre motif à la souris dans l'aperçu.") : L.T("Écrivez un mot pour créer le motif.");
+            if (inShape == 0) res.Note = L.T("Écrivez un mot pour créer le motif.");
             else if (pitch < m.Cw) res.Note = L.T("Trop d'icônes pour cet écran : celles du côté sont resserrées. Essayez des icônes plus petites ou sans nom.");
             else if (rest.Count > 0) res.Note = inShape + L.T(" icônes dans le motif, ") + rest.Count + L.T(" rangées sur le côté.");
             else res.Note = L.T("Toutes les icônes sont dans le motif.");
             return res;
+        }
+
+        // Un dessin est placé exactement là où il a été tracé, pour pouvoir suivre le fond d'écran
+        static void Custom(ShapeDef shape, List<DeskIcon> icons, int want, Config c, Rect area, Rect screen, Metrics m, LayoutResult res)
+        {
+            double cx = screen.X + screen.Width * (0.5 + c.ShapeX), cy = screen.Y + screen.Height * (0.5 + c.ShapeY);
+            var cells = new List<Rect>();
+            foreach (var p in Shapes.Place(shape, c, want, screen.Width * c.ShapeSize, screen.Height * c.ShapeSize, m))
+            {
+                double x = Math.Max(area.X, Math.Min(area.Right - m.Cw, cx + p.X - m.Cw / 2)), y = Math.Max(area.Y, Math.Min(area.Bottom - m.Ch, cy + p.Y - m.Ch / 2));
+                if (cells.Any(r => Math.Abs(r.X - x) < m.Cw * 0.86 && Math.Abs(r.Y - y) < m.Ch * 0.86)) continue;
+                res.Pos[icons[cells.Count].Id] = ToPos(x, y, m); cells.Add(new Rect(x + 3, y + 3, m.Cw - 6, m.Ch - 6));
+            }
+            res.InShape = cells.Count;
+            var rest = Sort(icons.Skip(cells.Count), "type", false, c.CategoryOrder); int k = 0;
+            for (double x = area.X; x + m.Cw <= area.Right + 1 && k < rest.Count; x += m.Cw)
+                for (double y = area.Y; y + m.Ch <= area.Bottom + 1 && k < rest.Count; y += m.Ch)
+                    if (!cells.Any(r => r.IntersectsWith(new Rect(x, y, m.Cw, m.Ch)))) res.Pos[rest[k++].Id] = ToPos(x, y, m);
+            for (int n = 0; k < rest.Count; k++, n++) res.Pos[rest[k].Id] = ToPos(area.X + n * 9 % (area.Width - m.Cw), area.Bottom - m.Ch, m); // écran saturé
+            if (cells.Count == 0) res.Note = L.T("Dessinez votre motif à la souris.");
+            else if (rest.Count > 0) res.Note = cells.Count + L.T(" icônes dans le motif, ") + rest.Count + L.T(" rangées sur le côté.");
+            else res.Note = L.T("Toutes les icônes sont dans le motif.");
         }
     }
 
@@ -223,12 +254,29 @@ namespace BureauNet
         public bool Nested, Stretch;                 // Nested : plusieurs contours emboîtés possibles
         public Func<Config, List<List<Point>>> Make; // tracé libre, l'échelle est calculée ensuite
         public bool Closed;
+        public double Aspect;                        // > 0 : dessin de l'utilisateur, placé là où il a été tracé
     }
 
     public static class Shapes
     {
         public static readonly List<ShapeDef> All = new List<ShapeDef>();
         public static ShapeDef Get(string id) { return All.FirstOrDefault(s => s.Id == id) ?? All[0]; }
+
+        /// <summary>Ajoute les motifs de l'utilisateur à la suite des motifs fournis.</summary>
+        public static void Load(IEnumerable<CustomShape> customs)
+        {
+            All.RemoveAll(s => s.Id.StartsWith("custom:"));
+            foreach (var c in customs)
+            {
+                var strokes = c.Strokes.Select(s => s.Select(p => new Point(p[0], p[1])).ToList()).Where(s => s.Count > 0).ToList();
+                bool closed = strokes.Count == 1 && strokes[0].Count > 2 && (strokes[0][0] - strokes[0][strokes[0].Count - 1]).Length < 0.002;
+                All.Add(new ShapeDef { Id = c.Id, Key = c.Name, Aspect = c.Aspect, Nested = closed, Closed = closed, Make = x => strokes });
+            }
+        }
+
+        static void Open(string id, string name, Func<List<List<Point>>> f) { All.Add(new ShapeDef { Id = id, Key = name, Make = c => f() }); }
+        static List<Point> Arc(double x, double y, double rx, double ry, double from, double to) { return Param(40, from * Math.PI / 180, to * Math.PI / 180, t => new Point(x + rx * Math.Cos(t), y + ry * Math.Sin(t))); }
+        static List<Point> Join(params List<Point>[] parts) { var l = parts.SelectMany(p => p).ToList(); l.Add(l[0]); return l; }
 
         static void Closed(string id, string name, Func<List<Point>> f)
         {
@@ -283,7 +331,33 @@ namespace BureauNet
                 Param(40, Math.PI * 0.85, Math.PI * 0.15, t => new Point(0.58 * Math.Cos(t), 0.05 + 0.55 * Math.Sin(t))),
                 Poly("-0.35,-0.42 -0.35,-0.15"), Poly("0.35,-0.42 0.35,-0.15") } });
             All.Add(new ShapeDef { Id = "text", Key = "Mot", Make = c => StrokeFont.Text(c.ShapeText) });
-            All.Add(new ShapeDef { Id = "draw", Key = "Dessin libre", Make = c => c.Drawing.Select(s => s.Select(p => new Point(p[0], p[1])).ToList()).Where(s => s.Count > 0).ToList() });
+            Closed("square", "Carré", () => Poly("-1,-1 1,-1 1,1 -1,1 -1,-1"));
+            Closed("pentagon", "Pentagone", () => Regular(5, 0));
+            Closed("octagon", "Octogone", () => Param(8, Math.PI / 8, Tau + Math.PI / 8, t => new Point(Math.Cos(t), Math.Sin(t))));
+            Closed("plus", "Croix", () => Poly("-0.35,-1 0.35,-1 0.35,-0.35 1,-0.35 1,0.35 0.35,0.35 0.35,1 -0.35,1 -0.35,0.35 -1,0.35 -1,-0.35 -0.35,-0.35 -0.35,-1"));
+            Closed("gear", "Engrenage", () => Enumerable.Range(0, 33).Select(i => { double r = i % 4 < 2 ? 1 : 0.74, t = (i - 0.5) * Tau / 32; return new Point(r * Math.Cos(t), r * Math.Sin(t)); }).ToList());
+            Closed("cloud", "Nuage", () => Join(Arc(-0.95, 0.25, 0.45, 0.45, 90, 255), Arc(-0.35, -0.2, 0.55, 0.55, 190, 320), Arc(0.45, -0.05, 0.45, 0.45, 235, 350), Arc(1, 0.3, 0.4, 0.4, 275, 450)));
+            Closed("drop", "Goutte", () => Join(Poly("0,-1.3"), Arc(0, 0.3, 0.7, 0.7, -25, 205)));
+            Closed("crown", "Couronne", () => Poly("-1,0.7 -1,-0.55 -0.5,0.05 0,-0.8 0.5,0.05 1,-0.55 1,0.7 -1,0.7"));
+            Closed("butterfly", "Papillon", () => Param(300, 0, Tau, t => { double r = 1.15 + Math.Sin(t) * 0.25 - Math.Cos(4 * t) * 0.75; return new Point(1.15 * r * Math.Cos(t), -r * Math.Sin(t)); }));
+            Closed("cat", "Chat", () => Join(Poly("-0.85,-1.05 -0.35,-0.68"), Poly("0.35,-0.68 0.85,-1.05"), Arc(0, 0.1, 0.95, 0.85, -35, 215)));
+            Closed("fish", "Poisson", () => Join(Arc(-0.2, 0, 0.9, 0.55, 25, 335), Poly("1.15,-0.6 0.95,0 1.15,0.6")));
+            Closed("ghost", "Fantôme", () => Join(Arc(0, -0.25, 0.75, 0.75, 180, 360), Poly("0.75,0.95 0.5,0.65 0.25,0.95 0,0.65 -0.25,0.95 -0.5,0.65 -0.75,0.95")));
+            Closed("pacman", "Pac-Man", () => Join(Arc(0, 0, 1, 1, 35, 325), Poly("0,0")));
+            Closed("rocket", "Fusée", () => Poly("0,-1.3 0.25,-1 0.38,-0.6 0.38,0.35 0.8,0.8 0.8,1.15 0.3,0.85 -0.3,0.85 -0.8,1.15 -0.8,0.8 -0.38,0.35 -0.38,-0.6 -0.25,-1 0,-1.3"));
+            All.Add(new ShapeDef { Id = "rainbow", Key = "Arc-en-ciel" });
+            All.Add(new ShapeDef { Id = "zigzag", Key = "Zigzag", Stretch = true });
+            Open("sun", "Soleil", () => new[] { Arc(0, 0, 0.5, 0.5, 0, 360) }.Concat(Enumerable.Range(0, 8).Select(i => { double t = i * Tau / 8; return new List<Point> { new Point(0.74 * Math.Cos(t), 0.74 * Math.Sin(t)), new Point(1.1 * Math.Cos(t), 1.1 * Math.Sin(t)) }; })).ToList());
+            Open("snow", "Flocon", () => Enumerable.Range(0, 6).SelectMany(i =>
+            {
+                double a = i * Tau / 6 - Math.PI / 2; Func<double, double, Point> q = (r, o) => new Point(r * Math.Cos(a) - o * Math.Sin(a), r * Math.Sin(a) + o * Math.Cos(a));
+                return new[] { new List<Point> { q(0, 0), q(1, 0) }, new List<Point> { q(0.85, -0.25), q(0.6, 0), q(0.85, 0.25) } };
+            }).ToList());
+            Open("note", "Note de musique", () => new List<List<Point>> { Arc(-0.55, 0.75, 0.3, 0.22, 0, 360), Arc(0.55, 0.55, 0.3, 0.22, 0, 360), Poly("-0.25,0.75 -0.25,-0.8 0.85,-1 0.85,0.55") });
+            Open("planet", "Planète", () => new List<List<Point>> { Arc(0, 0, 0.62, 0.62, 0, 360), Param(80, -2.55, 2.55 + 0.6, t => { double x = 1.25 * Math.Cos(t + Math.PI / 2), y = 0.3 * Math.Sin(t + Math.PI / 2); return new Point(x * 0.94 + y * 0.34, y * 0.94 - x * 0.34); }) });
+            Open("helix", "Hélice", () => new List<List<Point>> { Param(120, -1, 1, t => new Point(1.7 * t, 0.5 * Math.Sin(t * Tau))), Param(120, -1, 1, t => new Point(1.7 * t, -0.5 * Math.Sin(t * Tau))) });
+            Open("check", "Coche", () => new List<List<Point>> { Poly("-1,0.1 -0.35,0.75 1,-0.7") });
+            Open("cross", "Diagonales", () => new List<List<Point>> { Poly("-1,-1 1,1"), Poly("1,-1 -1,1") });
         }
 
         /// <summary>Tracé mis à l'échelle (centré en 0,0) pour k contours emboîtés.</summary>
@@ -296,14 +370,24 @@ namespace BureauNet
                 res.Add(Param(400, 0, 1, t => { double r = (r0 + (1 - r0) * t) * Math.Min(w, h) / 2, a = rot + t * turns * Tau; return new Point(r * Math.Cos(a), r * Math.Sin(a)); }));
                 return res;
             }
-            if (d.Id == "wave")
+            if (d.Id == "rainbow")
+            {
+                double r0 = Math.Min(w / 2, h);
+                for (int i = 0; i < k; i++)
+                {
+                    double r = r0 - i * Math.Max(cw, ch) * 1.08 * delta; if (r < cw) break;
+                    res.Add(Param(120, Math.PI, 2 * Math.PI, t => new Point(r * Math.Cos(t), r0 / 2 + r * Math.Sin(t))));
+                }
+                return res;
+            }
+            if (d.Id == "wave" || d.Id == "zigzag")
             {
                 double step = ch * 1.1 * delta, amp = Math.Min(h * 0.3, Math.Max(0, (h - (k - 1) * step) / 2));
                 if (k > 1 && (k - 1) * step > h) return res;
                 for (int i = 0; i < k; i++)
                 {
                     double oy = (i - (k - 1) / 2.0) * step;
-                    res.Add(Param(200, 0, 1, t => new Point((t - 0.5) * w, oy + amp * Math.Sin(t * 2 * Tau))));
+                    res.Add(Param(200, 0, 1, t => new Point((t - 0.5) * w, oy + amp * (d.Id == "wave" ? Math.Sin(t * 2 * Tau) : Math.Asin(Math.Cos(t * 3 * Tau)) * 2 / Math.PI))));
                 }
                 return res;
             }
@@ -324,7 +408,9 @@ namespace BureauNet
             double x0 = src.Min(s => s.Min(p => p.X)), x1 = src.Max(s => s.Max(p => p.X)), y0 = src.Min(s => s.Min(p => p.Y)), y1 = src.Max(s => s.Max(p => p.Y));
             double sc = Math.Min(x1 - x0 < 1e-6 ? double.MaxValue : w / (x1 - x0), y1 - y0 < 1e-6 ? double.MaxValue : h / (y1 - y0));
             if (sc == double.MaxValue) sc = 1;
-            src = src.Select(s => s.Select(p => new Point((p.X - (x0 + x1) / 2) * sc, (p.Y - (y0 + y1) / 2) * sc)).ToList()).ToList();
+            double mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+            if (d.Aspect > 0) { sc = Math.Min(h, w / d.Aspect); mx = my = 0; }
+            src = src.Select(s => s.Select(p => new Point((p.X - mx) * sc, (p.Y - my) * sc)).ToList()).ToList();
             res.AddRange(src);
             if (d.Nested && k > 1)
             {
@@ -346,7 +432,7 @@ namespace BureauNet
         {
             var best = new List<Point>();
             if (n <= 0) return best;
-            bool multi = d.Nested || d.Id == "wave" || d.Id == "frame" || d.Id == "spiral";
+            bool multi = d.Nested || d.Id == "wave" || d.Id == "zigzag" || d.Id == "rainbow" || d.Id == "frame" || d.Id == "spiral";
             double[] deltas = d.Nested ? new[] { 1.05, 1.3, 1.6, 2.0 } : new[] { 1.05 };
             for (int k = 1; k <= (multi ? 9 : 1); k++)
                 foreach (double delta in deltas)

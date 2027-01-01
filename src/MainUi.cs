@@ -67,7 +67,7 @@ namespace BureauNet
                 var img = Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions()); img.Freeze(); W.Icon = img;
             }
             DesktopPreview.LoadWallpaper();
-            BuildShapeList(); Wire(); LoadValues(); NameRows(W);
+            Shapes.Load(C.Customs); BuildShapeList(); Wire(); LoadValues(); NameRows(W);
             W.Closing += OnClosing;
             W.Activated += delegate { if (loaded && !E.Busy) Try(RefreshAll); };
             F<RadioButton>("NavHome").IsChecked = true;
@@ -259,7 +259,7 @@ namespace BureauNet
             F<Button>("DlgOk").Click += delegate { EndDialog(true); }; F<Button>("DlgCancel").Click += delegate { EndDialog(false); };
             W.PreviewKeyDown += (s, e) =>
             {
-                if (dialog == null) return;
+                if (dialog == null) { EditorKey(e); return; }
                 if (e.Key == Key.Escape) { EndDialog(false); e.Handled = true; }
                 else if (e.Key == Key.Enter && F<TextBox>("DlgInput").IsKeyboardFocused) { EndDialog(true); e.Handled = true; }
             };
@@ -285,24 +285,35 @@ namespace BureauNet
             Slide("TidySpace", "TidySpaceText", () => C.Spacing, v => C.Spacing = v, v => v.ToString(L.T("0 %")));
             loaders.Add(BuildOrder);
 
-            var sl = F<ListBox>("ShapeList");
-            loaders.Add(() => { sl.SelectedItem = sl.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == C.Shape); ShapeRows(); });
-            sl.SelectionChanged += delegate { var i = sl.SelectedItem as ListBoxItem; if (!loading && i != null) { C.Shape = (string)i.Tag; ShapeRows(); Changed(); } };
+            foreach (var name in new[] { "ShapeList", "ShapeCustom" })
+            {
+                var sl = F<ListBox>(name);
+                loaders.Add(() => { sl.SelectedItem = sl.Items.Cast<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == C.Shape); ShapeRows(); });
+                sl.SelectionChanged += delegate { var i = sl.SelectedItem as ListBoxItem; if (!loading && i != null) { C.Shape = (string)i.Tag; LoadValues(); Changed(); } };
+            }
             var tx = F<TextBox>("ShapeText"); loaders.Add(() => tx.Text = C.ShapeText);
             tx.TextChanged += delegate { if (!loading) { C.ShapeText = tx.Text; Changed(); } };
             Slide("ShapeSize", "ShapeSizeText", () => C.ShapeSize, v => C.ShapeSize = v, v => v.ToString(L.T("0 %")));
             Slide("ShapeRot", "ShapeRotText", () => C.ShapeRotation, v => C.ShapeRotation = v, v => v.ToString("0") + "°");
+            Slide("ShapeX", "ShapeXText", () => C.ShapeX, v => { C.ShapeX = v; ShapeRows(); }, v => (v * 100).ToString("+0.0;-0.0;0"));
+            Slide("ShapeY", "ShapeYText", () => C.ShapeY, v => { C.ShapeY = v; ShapeRows(); }, v => (v * 100).ToString("+0.0;-0.0;0"));
+            F<Button>("ShapeCenter").Click += delegate { C.ShapeX = C.ShapeY = 0; LoadValues(); Changed(); };
+            var sp = F<DesktopPreview>("ShapePreview"); sp.Movable = true;
+            sp.Moved += (dx, dy) =>
+            {
+                C.ShapeX = Math.Max(-0.5, Math.Min(0.5, C.ShapeX + dx)); C.ShapeY = Math.Max(-0.5, Math.Min(0.5, C.ShapeY + dy));
+                LoadValues(); Try(() => ShowShape(false)); Changed();
+            };
             Slide("ShapeMax", "ShapeMaxText", () => C.ShapeMax == 0 ? F<Slider>("ShapeMax").Maximum : C.ShapeMax, v => C.ShapeMax = v >= F<Slider>("ShapeMax").Maximum ? 0 : (int)v, v => v >= F<Slider>("ShapeMax").Maximum ? L.T("Toutes") : v.ToString("0"));
             Check("ShapeHide", () => C.ShapeHideNames, v => C.ShapeHideNames = v);
             Combo("ShapeSort", () => C.ShapeSort, v => C.ShapeSort = v); Combo("ShapeIcon", () => C.ShapeIconSize.ToString(), v => C.ShapeIconSize = int.Parse(v));
-            F<Button>("ShapeClear").Click += delegate { C.Drawing.Clear(); ShapeRows(); Changed(); };
+            WireEditor();
             F<Button>("ShapeRandom").Click += delegate
             {
-                var r = new Random(); var ids = Shapes.All.Select(x => x.Id).Where(x => x != "text" && x != "draw" && x != C.Shape).ToList();
+                var r = new Random(); var ids = Shapes.All.Select(x => x.Id).Where(x => x != "text" && !x.StartsWith("custom:") && x != C.Shape).ToList();
                 C.Shape = ids[r.Next(ids.Count)]; C.ShapeRotation = r.Next(3) == 0 ? r.Next(24) * 15 : 0; C.ShapeSize = 0.7 + r.Next(7) * 0.05; C.ShapeSort = r.Next(3) == 0 ? "type" : "color";
                 LoadValues(); Changed();
             };
-            F<DesktopPreview>("ShapePreview").Drawn += s => { C.Drawing.Add(s); ShapeRows(); Changed(); };
 
             F<TextBox>("IconSearch").TextChanged += delegate { Try(FillIcons); };
             F<ComboBox>("IconFilter").SelectionChanged += delegate { if (!loading) Try(FillIcons); };
@@ -326,7 +337,7 @@ namespace BureauNet
         {
             if (!await Ask(L.T("Réinitialiser les réglages ?"), L.T("Le tri, les motifs, les groupes modifiés et les icônes verrouillées reviennent à leur état d'origine. Vos dispositions et l'historique sont conservés."), L.T("Réinitialiser"), null)) return;
             var d = new Config();
-            foreach (var p in typeof(Config).GetProperties().Where(p => p.CanWrite && !new[] { "Saved", "History", "Zones", "LastMoves", "TrayHintShown", "Language", "NamesHiddenNow", "HideNames", "BlankNames", "BlankAll", "BlankFiles", "SystemNames" }.Contains(p.Name))) p.SetValue(C, p.GetValue(d, null), null);
+            foreach (var p in typeof(Config).GetProperties().Where(p => p.CanWrite && !new[] { "Saved", "History", "Zones", "LastMoves", "TrayHintShown", "Language", "NamesHiddenNow", "HideNames", "BlankNames", "BlankAll", "BlankFiles", "SystemNames", "Customs" }.Contains(p.Name))) p.SetValue(C, p.GetValue(d, null), null);
             C.CategoryOrder = Categories.All.Select(c => c.Id).ToList();
             E.RefreshCategories(); Theme.Apply(W, C.Theme); ApplyHotkeys(false); Save(); LoadValues(); RefreshAll(); Toast(L.T("Réglages réinitialisés."), null, null);
         }
@@ -356,7 +367,7 @@ namespace BureauNet
             if (loaded) Try(RefreshPage);
         }
 
-        void RefreshAll() { E.Scan(); RefreshPage(); }
+        void RefreshAll() { E.Scan(); DesktopPreview.CaptureWallpaper(E.IconRects()); RefreshPage(); }
 
         void RefreshPage()
         {
@@ -383,9 +394,14 @@ namespace BureauNet
             {
                 var r = E.Compute("tidy"); ShowResult("TidyPreview", r, E.MetricsFor(C.TidyIconSize, false).Icon); F<TextBlock>("TidyNote").Text = r.Note;
             }
-            else if (page == "Shape")
+            else if (page == "Shape") ShowShape(true);
+        }
+
+        void ShowShape(bool animate)
+        {
             {
-                var r = E.Compute("shape"); ShowResult("ShapePreview", r, E.MetricsFor(C.ShapeIconSize, false).Icon);
+                var r = E.Compute("shape");
+                F<DesktopPreview>("ShapePreview").Show(ScreenRect(), E.Icons, i => { POINT p; return r.Pos.TryGetValue(i.Id, out p) ? p : i.Pos; }, E.MetricsFor(C.ShapeIconSize, false).Icon, r.Zones, animate);
                 F<TextBlock>("ShapeTitle").Text = Shapes.Get(C.Shape).Name; F<TextBlock>("ShapeNote").Text = r.Note; F<Button>("ShapeApply").IsEnabled = r.InShape > 0;
             }
         }
@@ -466,25 +482,109 @@ namespace BureauNet
 
         void BuildShapeList()
         {
-            var l = F<ListBox>("ShapeList"); var demo = new Config { ShapeText = "ABC", Drawing = new List<List<double[]>> { Enumerable.Range(0, 60).Select(i => new[] { i / 20.0, 0.6 * Math.Sin(i / 6.0) * (1 - i / 90.0) }).ToList() } };
-            foreach (var s in Shapes.All)
+            var demo = new Config { ShapeText = "ABC" };
+            F<ListBox>("ShapeList").Items.Clear(); F<ListBox>("ShapeCustom").Items.Clear();
+            foreach (var s in Shapes.All.Select(x => x.Aspect > 0 ? new ShapeDef { Id = x.Id, Key = x.Key, Make = x.Make } : x)) // miniature recadrée
             {
                 var cv = new Canvas { Width = 40, Height = 34, HorizontalAlignment = HorizontalAlignment.Center };
-                foreach (var st in Shapes.Strokes(s, demo, s.Id == "spiral" ? 3 : s.Id == "wave" ? 2 : 1, 1, s.Id == "frame" ? 40 : 36, 30, 7, 7))
+                foreach (var st in Shapes.Strokes(s, demo, s.Id == "spiral" ? 3 : s.Id == "wave" || s.Id == "zigzag" ? 2 : s.Id == "rainbow" ? 3 : 1, 1, s.Id == "frame" ? 40 : 36, 30, 7, 7))
                 {
                     var pl = new Polyline { StrokeThickness = 1.8, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Points = new PointCollection(st.Select(q => new Point(q.X + 20, q.Y + 17))) };
                     pl.SetResourceReference(Shape.StrokeProperty, "AccentText"); cv.Children.Add(pl);
                 }
-                var sp = new StackPanel { Width = 74 }; sp.Children.Add(cv); sp.Children.Add(new TextBlock { Text = s.Name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
-                var it = new ListBoxItem { Tag = s.Id, Content = sp }; AutomationProperties.SetName(it, s.Name); l.Items.Add(it);
+                var sp = new StackPanel { Width = 74 }; sp.Children.Add(cv); sp.Children.Add(new TextBlock { Text = s.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) });
+                var it = new ListBoxItem { Tag = s.Id, Content = sp }; AutomationProperties.SetName(it, s.Name); F<ListBox>(s.Id.StartsWith("custom:") ? "ShapeCustom" : "ShapeList").Items.Add(it);
             }
         }
         void ShapeRows()
         {
             F<SettingRow>("ShapeTextRow").Visibility = C.Shape == "text" ? Visibility.Visible : Visibility.Collapsed;
             F<SettingRow>("ShapeRotRow").Visibility = C.Shape == "wave" || C.Shape == "frame" ? Visibility.Collapsed : Visibility.Visible;
-            F<Button>("ShapeClear").Visibility = C.Shape == "draw" && C.Drawing.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            F<DesktopPreview>("ShapePreview").Drawing = C.Shape == "draw";
+            F<StackPanel>("ShapeMine").Visibility = C.Customs.Any(c => c.Id == C.Shape) ? Visibility.Visible : Visibility.Collapsed;
+            F<Button>("ShapeCenter").Visibility = C.ShapeX != 0 || C.ShapeY != 0 ? Visibility.Visible : Visibility.Collapsed;
+            F<TextBlock>("ShapeMineTitle").Visibility = C.Customs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ----- Éditeur de dessin -----
+
+        CustomShape editing; readonly List<List<List<Point>>> undo = new List<List<List<Point>>>();
+
+        void WireEditor()
+        {
+            var cv = F<DesktopPreview>("DrawCanvas"); cv.Drawing = cv.Large = true;
+            cv.StrokesChanging += () => undo.Add(cv.Strokes.ToList());
+            cv.StrokesChanged += () =>
+            {
+                var last = undo.Count > 0 ? undo[undo.Count - 1] : null;
+                if (last != null && last.Count == cv.Strokes.Count && last.SequenceEqual(cv.Strokes)) undo.RemoveAt(undo.Count - 1); // rien n'a changé
+                Try(RefreshEditor);
+            };
+            var tools = F<ListBox>("DrawTools"); tools.SelectedIndex = 0; tools.SelectionChanged += delegate { var i = tools.SelectedItem as ListBoxItem; if (i != null) cv.Tool = (string)i.Tag; };
+            F<Button>("ShapeNew").Click += delegate { OpenEditor(null); };
+            F<Button>("ShapeEdit").Click += delegate { OpenEditor(C.Customs.FirstOrDefault(c => c.Id == C.Shape)); };
+            F<Button>("ShapeDelete").Click += delegate { Run(DeleteShape); };
+            F<Button>("DrawUndo").Click += delegate { UndoStroke(); };
+            F<Button>("DrawClear").Click += delegate { undo.Add(cv.Strokes.ToList()); cv.Strokes.Clear(); Try(RefreshEditor); };
+            F<Button>("DrawCancel").Click += delegate { CloseEditor(); };
+            F<Button>("DrawSave").Click += delegate { Try(SaveShape); };
+        }
+
+        void OpenEditor(CustomShape s)
+        {
+            editing = s; undo.Clear(); var cv = F<DesktopPreview>("DrawCanvas");
+            cv.Strokes = s == null ? new List<List<Point>>() : s.Strokes.Select(l => l.Select(p => new Point(p[0], p[1])).ToList()).ToList();
+            F<TextBox>("DrawName").Text = s == null ? L.T("Mon motif ") + (C.Customs.Count + 1) : s.Name;
+            F<ListBox>("DrawTools").SelectedIndex = 0;
+            F<Grid>("DrawPage").Visibility = Visibility.Visible; Try(RefreshEditor);
+        }
+        void CloseEditor() { F<Grid>("DrawPage").Visibility = Visibility.Collapsed; Shapes.Load(C.Customs); }
+        void UndoStroke()
+        {
+            if (undo.Count == 0) return;
+            F<DesktopPreview>("DrawCanvas").Strokes = undo[undo.Count - 1]; undo.RemoveAt(undo.Count - 1); Try(RefreshEditor);
+        }
+        void EditorKey(KeyEventArgs e)
+        {
+            if (F<Grid>("DrawPage").Visibility != Visibility.Visible) return;
+            if (e.Key == Key.Escape) { CloseEditor(); e.Handled = true; }
+            else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && !F<TextBox>("DrawName").IsKeyboardFocused) { UndoStroke(); e.Handled = true; }
+        }
+
+        CustomShape Draft(string id, string name)
+        {
+            var r = ScreenRect();
+            return new CustomShape { Id = id, Name = name, Aspect = r.Width / r.Height, Strokes = F<DesktopPreview>("DrawCanvas").Strokes.Select(l => l.Select(p => new[] { Math.Round(p.X, 4), Math.Round(p.Y, 4) }).ToList()).ToList() };
+        }
+
+        // Montre tout de suite où iront les icônes
+        void RefreshEditor()
+        {
+            var cv = F<DesktopPreview>("DrawCanvas"); bool any = cv.Strokes.Count > 0;
+            F<Button>("DrawUndo").IsEnabled = undo.Count > 0; F<Button>("DrawClear").IsEnabled = any; F<Button>("DrawSave").IsEnabled = any;
+            string shape = C.Shape; double size = C.ShapeSize, rot = C.ShapeRotation, ox = C.ShapeX, oy = C.ShapeY; LayoutResult r = null;
+            if (any)
+            {
+                Shapes.Load(new[] { Draft("custom:draft", "") });
+                C.Shape = "custom:draft"; C.ShapeSize = 1; C.ShapeRotation = C.ShapeX = C.ShapeY = 0;
+                try { r = E.Compute("shape"); } finally { C.Shape = shape; C.ShapeSize = size; C.ShapeRotation = rot; C.ShapeX = ox; C.ShapeY = oy; Shapes.Load(C.Customs); }
+            }
+            cv.Show(ScreenRect(), E.Icons, i => { POINT p; return r != null && r.Pos.TryGetValue(i.Id, out p) ? p : (POINT?)null; }, E.MetricsFor(C.ShapeIconSize, false).Icon, null, false);
+            F<TextBlock>("DrawNote").Text = any ? r.Note : L.T("Dessinez avec la souris. Maj : ligne droite, carré ou cercle parfait.");
+        }
+
+        void SaveShape()
+        {
+            string name = F<TextBox>("DrawName").Text.Trim(); var d = Draft(editing == null ? "custom:" + Guid.NewGuid().ToString("N") : editing.Id, name.Length == 0 ? L.T("Sans nom") : name);
+            int at = editing == null ? -1 : C.Customs.IndexOf(editing);
+            if (at >= 0) C.Customs[at] = d; else C.Customs.Add(d);
+            C.Shape = d.Id; C.ShapeSize = 1; C.ShapeRotation = C.ShapeX = C.ShapeY = 0; Save(); CloseEditor(); BuildShapeList(); LoadValues(); RefreshPreviews();
+        }
+
+        async Task DeleteShape()
+        {
+            var s = C.Customs.FirstOrDefault(c => c.Id == C.Shape); if (s == null) return;
+            if (!await Ask(L.T("Supprimer « ") + s.Name + L.T(" » ?"), L.T("Ce motif ne pourra pas être récupéré."), L.T("Supprimer"), null)) return;
+            C.Customs.Remove(s); C.Shape = "heart"; Save(); Shapes.Load(C.Customs); BuildShapeList(); LoadValues(); RefreshPreviews();
         }
 
         void FillIconPage()

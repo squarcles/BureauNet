@@ -8,7 +8,7 @@ using System.Windows;
 [assembly: AssemblyTitle("Bureau Net")]
 [assembly: AssemblyProduct("Bureau Net")]
 [assembly: AssemblyDescription("Range les icônes du bureau")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace BureauNet
@@ -19,7 +19,7 @@ namespace BureauNet
         static void Main(string[] args)
         {
             if (args.Length == 2 && args[0] == "--admin") { Environment.Exit(Elevated.Execute(args[1])); return; }
-            var config = Config.Load(); L.Init(config.Language);
+            L.Init("system"); var config = Config.Load(); L.Init(config.Language);
             if (args.Contains("--uninstall")) { new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Installer.Uninstall(args.Contains("--silent")); return; }
             int after = Array.IndexOf(args, "--after"), pid;
             if (after >= 0 && after + 1 < args.Length && int.TryParse(args[after + 1], out pid))

@@ -31,13 +31,102 @@ namespace BureauNet
         Dictionary<string, Point> from = new Dictionary<string, Point>(), to = new Dictionary<string, Point>();
         List<Zone> zones = new List<Zone>();
         int size = 48; DateTime start; bool running;
-        static ImageSource wallpaper; static Brush back;
+        static ImageSource wallpaper, live; static Size liveSize; static Brush back;
+        static event Action WallpaperChanged; static bool capturing; static DateTime captured;
 
-        public bool Drawing;
-        public event Action<List<double[]>> Drawn;
-        List<Point> stroke;
+        /// <summary>
+        /// Lit le fond réellement affiché, y compris ceux de Wallpaper Engine ou Lively. Seule la fenêtre du bureau est lue,
+        /// jamais les autres fenêtres.
+        /// </summary>
+        public static async void CaptureWallpaper(List<Int32Rect> icons)
+        {
+            if (capturing || (DateTime.Now - captured).TotalSeconds < 5) return;
+            capturing = true; var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            try
+            {
+                ImageSource img = null;
+                for (int i = 0; i < 3 && img == null; i++) // le fond peut être en train de changer
+                {
+                    if (i > 0) await System.Threading.Tasks.Task.Delay(1200);
+                    try { img = await System.Threading.Tasks.Task.Run(() => Capture(icons)); } catch (Exception) { }
+                }
+                await ui.BeginInvoke(new Action(() => { live = img; if (WallpaperChanged != null) WallpaperChanged(); }));
+            }
+            catch (Exception) { }
+            finally { capturing = false; captured = DateTime.Now; }
+        }
 
-        public DesktopPreview() { ClipToBounds = true; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
+        static IntPtr WallpaperWindow()
+        {
+            IntPtr w = Native.FindWindowEx(Native.FindWindow("Progman", null), IntPtr.Zero, "WorkerW", null); // Windows 11 récent
+            if (w != IntPtr.Zero) return w;
+            for (IntPtr h = IntPtr.Zero; (h = Native.FindWindowEx(IntPtr.Zero, h, "WorkerW", null)) != IntPtr.Zero;) // versions précédentes
+                if (Native.IsWindowVisible(h) && Native.FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero && Native.FindWindowEx(h, IntPtr.Zero, null, null) != IntPtr.Zero) return h;
+            return IntPtr.Zero;
+        }
+
+        // L'image lue contient aussi les icônes : on les efface en prolongeant les couleurs qui les entourent
+        static void Erase(int[] px, int w, int h, List<Int32Rect> zones)
+        {
+            var mask = new bool[w * h];
+            foreach (var z in zones)
+                for (int y = Math.Max(0, z.Y / 2 - 1); y <= Math.Min(h - 1, (z.Y + z.Height) / 2 + 1); y++)
+                    for (int x = Math.Max(0, z.X / 2 - 1); x <= Math.Min(w - 1, (z.X + z.Width) / 2 + 1); x++) mask[y * w + x] = true;
+            // Pour chaque point caché, on mélange les premiers points visibles à gauche, à droite, en haut et en bas
+            var sum = new float[w * h * 3]; var weight = new float[w * h];
+            Action<int, int, int> walk = (start, step, count) =>
+            {
+                int from = -1, dist = 0;
+                for (int i = 0, p = start; i < count; i++, p += step)
+                {
+                    if (!mask[p]) { from = p; dist = 0; continue; }
+                    if (from < 0) continue;
+                    float k = 1f / ++dist; weight[p] += k;
+                    for (int c = 0; c < 3; c++) sum[p * 3 + c] += (px[from] >> (8 * c) & 255) * k;
+                }
+            };
+            for (int y = 0; y < h; y++) { walk(y * w, 1, w); walk(y * w + w - 1, -1, w); }
+            for (int x = 0; x < w; x++) { walk(x, w, h); walk((h - 1) * w + x, -w, h); }
+            for (int p = 0; p < px.Length; p++)
+                if (mask[p] && weight[p] > 0) px[p] = (int)(sum[p * 3] / weight[p]) | (int)(sum[p * 3 + 1] / weight[p]) << 8 | (int)(sum[p * 3 + 2] / weight[p]) << 16;
+        }
+
+        static ImageSource Capture(List<Int32Rect> hide)
+        {
+            IntPtr h = WallpaperWindow(); RECT r;
+            if (h == IntPtr.Zero || !Native.GetWindowRect(h, out r) || r.Right - r.Left < 200 || r.Bottom - r.Top < 200) return null;
+            int w = r.Right - r.Left, t = r.Bottom - r.Top;
+            using (var b = new System.Drawing.Bitmap(w, t, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                using (var g = System.Drawing.Graphics.FromImage(b)) { var dc = g.GetHdc(); try { if (!Native.PrintWindow(h, dc, 2)) return null; } finally { g.ReleaseHdc(dc); } }
+                int first = b.GetPixel(w / 7, t / 7).ToArgb(); bool flat = true;
+                for (int i = 1; i < 40 && flat; i++) for (int j = 1; j < 24; j++) if (b.GetPixel(i * w / 40, j * t / 24).ToArgb() != first) { flat = false; break; }
+                if (flat) return null; // fond uni ou capture impossible
+                var d = b.LockBits(new System.Drawing.Rectangle(0, 0, w, t), System.Drawing.Imaging.ImageLockMode.ReadOnly, b.PixelFormat);
+                try
+                {
+                    var full = BitmapSource.Create(w, t, 96, 96, PixelFormats.Bgr32, null, d.Scan0, d.Stride * t, d.Stride);
+                    var small = new TransformedBitmap(full, new ScaleTransform(0.5, 0.5)); int sw = small.PixelWidth, sh = small.PixelHeight;
+                    var px = new int[sw * sh]; small.CopyPixels(px, sw * 4, 0);
+                    Erase(px, sw, sh, hide);
+                    var clean = BitmapSource.Create(sw, sh, 96, 96, PixelFormats.Bgr32, null, px, sw * 4); clean.Freeze();
+                    liveSize = new Size(w, t); return clean;
+                }
+                finally { b.UnlockBits(d); }
+            }
+        }
+
+        // Mode dessin
+        public bool Drawing, Large;
+        public string Tool = "pen";                  // pen, line, rect, oval, erase
+        public List<List<Point>> Strokes = new List<List<Point>>(); // centrés, en hauteurs d'écran
+        public event Action StrokesChanging, StrokesChanged;
+        List<Point> stroke; Point anchor; bool erasing;
+
+        // Déplacement du motif à la souris, en fraction de l'écran
+        public bool Movable; public event Action<double, double> Moved; Point? grab;
+
+        public DesktopPreview() { Loaded += delegate { WallpaperChanged += InvalidateVisual; }; Unloaded += delegate { WallpaperChanged -= InvalidateVisual; }; ClipToBounds = true; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
 
         public static void LoadWallpaper()
         {
@@ -87,6 +176,10 @@ namespace BureauNet
 
         protected override Size MeasureOverride(Size a)
         {
+            if (Large)
+            {
+                double k = Math.Min(a.Width / screen.Width, a.Height / screen.Height); return double.IsInfinity(k) ? new Size(640, 360) : new Size(screen.Width * k, screen.Height * k);
+            }
             double h = double.IsNaN(Height) ? 200 : Height; return new Size(Math.Min(h * screen.Width / screen.Height, 480), h);
         }
 
@@ -99,7 +192,8 @@ namespace BureauNet
             if (r.Width < 4) return;
             dc.PushClip(new RectangleGeometry(r, 7, 7));
             dc.DrawRectangle(back ?? Brushes.Black, null, r);
-            if (wallpaper != null)
+            if (live != null) dc.DrawImage(live, new Rect(r.X - screen.X * s, r.Y - screen.Y * s, liveSize.Width * s, liveSize.Height * s));
+            else if (wallpaper != null)
             {
                 double k = Math.Max(r.Width / wallpaper.Width, r.Height / wallpaper.Height), w = wallpaper.Width * k, h = wallpaper.Height * k;
                 dc.DrawImage(wallpaper, new Rect(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h));
@@ -113,36 +207,110 @@ namespace BureauNet
                 var q = new Rect(r.X + (p.X - screen.X) * s, r.Y + (p.Y - screen.Y) * s, isz, isz);
                 if (i.Image != null) dc.DrawImage(i.Image, q); else dc.DrawRoundedRectangle(Brushes.LightGray, null, q, 1, 1);
             }
-            if (Drawing && stroke == null && to.Count == 0)
-                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)), null, r);
-            if (stroke != null && stroke.Count > 1)
-            {
-                var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(stroke[0], false, false); c.PolyLineTo(stroke.Skip(1).ToList(), true, true); }
-                dc.DrawGeometry(null, new Pen(Brushes.White, 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, g);
-            }
+            if (Drawing)
+                foreach (var l in stroke == null ? Strokes : Strokes.Concat(new[] { stroke }))
+                {
+                    var q = l.Select(ToScreen).ToList();
+                    if (q.Count == 1) { dc.DrawEllipse(Brushes.White, new Pen(Brushes.Black, 1), q[0], 4, 4); continue; }
+                    var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(q[0], false, false); c.PolyLineTo(q.Skip(1).ToList(), true, true); }
+                    foreach (var pen in new[] { new Pen(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), 5), new Pen(Brushes.White, 2.5) })
+                    {
+                        pen.StartLineCap = pen.EndLineCap = PenLineCap.Round; pen.LineJoin = PenLineJoin.Round; dc.DrawGeometry(null, pen, g);
+                    }
+                }
             dc.Pop();
             dc.DrawRoundedRectangle(null, new Pen(new SolidColorBrush(Color.FromArgb(70, 128, 128, 128)), 1), r, 7, 7);
         }
 
-        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        Point ToScreen(Point p) { var r = Frame; return new Point(r.X + r.Width / 2 + p.X * r.Height, r.Y + r.Height / 2 + p.Y * r.Height); }
+        Point FromScreen(Point p)
+        {
+            var r = Frame; double x = Math.Max(r.Left, Math.Min(r.Right, p.X)), y = Math.Max(r.Top, Math.Min(r.Bottom, p.Y));
+            return new Point((x - r.X - r.Width / 2) / r.Height, (y - r.Y - r.Height / 2) / r.Height);
+        }
+
+        // Accroche l'extrémité d'une ligne à celles qui existent déjà, pour fermer une forme facilement
+        Point Snap(Point p)
+        {
+            var near = Strokes.SelectMany(s => new[] { s[0], s[s.Count - 1] }).OrderBy(q => (q - p).Length).ToList();
+            return near.Count > 0 && (near[0] - p).Length * Frame.Height < 12 ? near[0] : p;
+        }
+
+        public void Down(Point m)
         {
             if (!Drawing) return;
-            stroke = new List<Point> { e.GetPosition(this) }; CaptureMouse(); InvalidateVisual();
+            if (StrokesChanging != null) StrokesChanging();
+            if (Tool == "erase") { erasing = true; Erase(FromScreen(m)); return; }
+            anchor = FromScreen(m); if (Tool == "line") anchor = Snap(anchor);
+            stroke = new List<Point> { anchor }; InvalidateVisual();
+        }
+
+        public void Move(Point m, bool regular)
+        {
+            var p = FromScreen(m);
+            if (erasing) { Erase(p); return; }
+            if (stroke == null) return;
+            var d = p - anchor;
+            if (Tool == "pen") { if ((p - stroke[stroke.Count - 1]).Length * Frame.Height > 2) stroke.Add(p); }
+            else if (Tool == "line")
+            {
+                if (regular) { double a = Math.Round(Math.Atan2(d.Y, d.X) / (Math.PI / 12)) * Math.PI / 12; p = anchor + new Vector(Math.Cos(a), Math.Sin(a)) * d.Length; } else p = Snap(p);
+                stroke = new List<Point> { anchor, p };
+            }
+            else
+            {
+                if (regular) { double k = Math.Max(Math.Abs(d.X), Math.Abs(d.Y)); d = new Vector(d.X < 0 ? -k : k, d.Y < 0 ? -k : k); p = anchor + d; }
+                if (Tool == "rect") stroke = new List<Point> { anchor, new Point(p.X, anchor.Y), p, new Point(anchor.X, p.Y), anchor };
+                else
+                {
+                    stroke = Enumerable.Range(0, 73).Select(i => new Point(anchor.X + d.X / 2 * (1 + Math.Cos(i * Math.PI / 36)), anchor.Y + d.Y / 2 * (1 + Math.Sin(i * Math.PI / 36)))).ToList();
+                    stroke[72] = stroke[0];
+                }
+            }
+            InvalidateVisual();
+        }
+
+        public void Up()
+        {
+            bool was = erasing; erasing = false;
+            if (stroke != null)
+            {
+                double len = 0; for (int i = 1; i < stroke.Count; i++) len += (stroke[i] - stroke[i - 1]).Length;
+                // Un tracé au crayon qui revient à son départ devient une forme fermée
+                if (Tool == "pen" && len > 0.15 && (stroke[0] - stroke[stroke.Count - 1]).Length < 0.04) stroke.Add(stroke[0]);
+                if (Tool == "pen" || len > 0.01) Strokes.Add(stroke);
+                stroke = null; was = true; InvalidateVisual();
+            }
+            if (was && StrokesChanged != null) StrokesChanged();
+        }
+
+        void Erase(Point p)
+        {
+            double tol = 9 / Frame.Height;
+            int n = Strokes.RemoveAll(s => s.Count == 1 ? (s[0] - p).Length < tol : Enumerable.Range(1, s.Count - 1).Any(i => Distance(p, s[i - 1], s[i]) < tol));
+            if (n > 0) InvalidateVisual();
+        }
+        static double Distance(Point p, Point a, Point b)
+        {
+            var d = b - a; double t = d.LengthSquared < 1e-12 ? 0 : Math.Max(0, Math.Min(1, (p - a) * d / d.LengthSquared)); return (p - (a + d * t)).Length;
+        }
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) {
+            if (Drawing) { CaptureMouse(); Down(e.GetPosition(this)); }
+            else if (Movable) { CaptureMouse(); grab = e.GetPosition(this); }
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            Cursor = Drawing ? Cursors.Pen : null;
-            if (stroke == null) return;
-            var p = e.GetPosition(this); if ((p - stroke[stroke.Count - 1]).Length > 2) { stroke.Add(p); InvalidateVisual(); }
+            Cursor = !Drawing ? (Movable ? Cursors.SizeAll : null) : Tool == "pen" ? Cursors.Pen : Tool == "erase" ? Cursors.Hand : Cursors.Cross;
+            if (grab != null)
+            {
+                var p = e.GetPosition(this); var d = p - grab.Value; grab = p; var f = Frame;
+                if (Moved != null && f.Width > 0) Moved(d.X / f.Width, d.Y / f.Height);
+            }
+            if (Drawing) Move(e.GetPosition(this), (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
         }
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { FinishStroke(); }
-        protected override void OnLostMouseCapture(MouseEventArgs e) { FinishStroke(); }
-        void FinishStroke()
-        {
-            if (stroke == null) return;
-            var s = stroke; stroke = null; ReleaseMouseCapture(); InvalidateVisual();
-            if (Drawn != null) Drawn(s.Select(p => new[] { Math.Round(p.X / ActualHeight, 4), Math.Round(p.Y / ActualHeight, 4) }).ToList());
-        }
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { grab = null; Up(); ReleaseMouseCapture(); }
+        protected override void OnLostMouseCapture(MouseEventArgs e) { grab = null; Up(); }
     }
 
     /// <summary>Cadres affichés sur le bureau : au-dessus du fond d'écran, sous toutes les fenêtres, et transparents aux clics.</summary>
