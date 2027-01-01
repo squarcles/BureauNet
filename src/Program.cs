@@ -8,7 +8,7 @@ using System.Windows;
 [assembly: AssemblyTitle("Bureau Net")]
 [assembly: AssemblyProduct("Bureau Net")]
 [assembly: AssemblyDescription("Range les icônes du bureau")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace BureauNet
@@ -36,7 +36,7 @@ namespace BureauNet
                     var ui = new MainUi(after >= 0 ? Config.Load() : config);
                     ThreadPool.RegisterWaitForSingleObject(show, (s, t) => app.Dispatcher.BeginInvoke(new Action(ui.ShowWindow)), null, -1, false);
                     quit.Reset(); ThreadPool.RegisterWaitForSingleObject(quit, (s, t) => app.Dispatcher.BeginInvoke(new Action(ui.Quit)), null, -1, true);
-                    ui.Start(args.Contains("--tray"));
+                    ui.Start(args.Contains("--tray"), after >= 0);
                     app.Run();
                 }
                 catch (Exception e)

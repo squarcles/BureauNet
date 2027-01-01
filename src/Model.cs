@@ -95,6 +95,7 @@ namespace BureauNet
         public bool AutoStart { get; set; }
         public bool AutoScreen { get; set; }
         public int AutoMinutes { get; set; }
+        public DateTime LastAuto { get; set; }
         public bool Hotkeys { get; set; }
         public bool TrayOnClose { get; set; }
         public bool AutoUpdate { get; set; }
